@@ -28,7 +28,7 @@ export function SetRow({
 
   return (
     <div
-      className={`grid grid-cols-[14px_38px_minmax(0,1fr)_74px_34px_28px_24px] items-center gap-x-1 rounded-xl px-1 py-1 transition-colors ${
+      className={`grid grid-cols-[14px_minmax(0,1fr)_84px_68px_32px_28px_24px] items-center gap-x-1 rounded-xl px-1 py-1 transition-colors ${
         completed ? 'bg-emerald-400/[0.055]' : ''
       }`}
     >

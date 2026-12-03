@@ -323,7 +323,7 @@ export function ExerciseCard({
         </div>
 
         <div className="mt-3">
-          <div className="grid grid-cols-[14px_38px_minmax(0,1fr)_74px_34px_28px_24px] items-center gap-x-1 px-1 pb-1 text-[8px] font-semibold uppercase tracking-[0.08em] text-zinc-600">
+          <div className="grid grid-cols-[14px_minmax(0,1fr)_84px_68px_32px_28px_24px] items-center gap-x-1 px-1 pb-1 text-[8px] font-semibold uppercase tracking-[0.08em] text-zinc-600">
             <span className="text-center">№</span>
             <span className="text-center">Было</span>
             <span className="text-center">Вес</span>
