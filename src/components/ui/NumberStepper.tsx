@@ -134,7 +134,7 @@ export function NumberStepper({
             adjust(-1)
           }
         }}
-        className="h-full min-w-0 flex-1 bg-transparent text-center text-[14px] font-semibold tabular-nums text-white outline-none placeholder:text-zinc-700 disabled:text-zinc-300"
+        className="h-full min-w-0 flex-1 bg-transparent text-center text-[16px] font-semibold tabular-nums text-white outline-none placeholder:text-zinc-700 disabled:text-zinc-300"
         placeholder="—"
       />
       <button

@@ -21,6 +21,11 @@ export function Modal({
   labelledBy,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) return
@@ -29,13 +34,16 @@ export function Modal({
     modalStack.push(token)
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && modalStack[modalStack.length - 1] === token) {
-        onClose()
+        onCloseRef.current()
       }
     }
     const originalOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     document.addEventListener('keydown', onKeyDown)
-    const focusTimer = window.setTimeout(() => panelRef.current?.focus(), 40)
+    const focusTimer = window.setTimeout(() => {
+      if (document.activeElement instanceof HTMLInputElement) return
+      panelRef.current?.focus()
+    }, 40)
 
     return () => {
       const index = modalStack.indexOf(token)
@@ -44,7 +52,7 @@ export function Modal({
       document.removeEventListener('keydown', onKeyDown)
       window.clearTimeout(focusTimer)
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 

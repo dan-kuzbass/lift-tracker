@@ -185,7 +185,7 @@ export function ExercisePickerModal({
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Поиск по названию"
                   aria-label="Поиск упражнения"
-                  className="h-10 w-full rounded-xl border border-white/[0.07] bg-white/[0.035] pl-9 pr-9 text-[13px] text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/35"
+                  className="h-10 w-full rounded-xl border border-white/[0.07] bg-white/[0.035] pl-9 pr-9 text-[16px] text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/35"
                 />
                 {search ? (
                   <button
@@ -337,7 +337,7 @@ export function ExercisePickerModal({
                   }}
                   placeholder="Например, Жим в хаммере"
                   maxLength={60}
-                  className="mt-2 h-11 w-full rounded-xl border border-white/[0.08] bg-white/[0.035] px-3 text-[14px] text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/35"
+                  className="mt-2 h-11 w-full rounded-xl border border-white/[0.08] bg-white/[0.035] px-3 text-[16px] text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/35"
                 />
               </label>
 
