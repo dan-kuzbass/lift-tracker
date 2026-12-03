@@ -1,6 +1,7 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Clock3, Dumbbell, TrendingUp } from 'lucide-react'
+import { Check, Clock3, Dumbbell, Trash2, TrendingUp } from 'lucide-react'
+import { deleteWorkout } from '../db/actions'
 import { getWorkoutDetails } from '../db/queries'
 import {
   formatDateTime,
@@ -12,7 +13,9 @@ import {
 } from '../lib/format'
 import { bestE1RM } from '../lib/progression'
 import { MUSCLE_GROUP_LABELS } from '../types'
+import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Modal } from './ui/Modal'
+import { useToast } from './ui/Toast'
 
 interface WorkoutDetailsModalProps {
   workoutId: number | null
@@ -21,10 +24,28 @@ interface WorkoutDetailsModalProps {
 
 export function WorkoutDetailsModal({ workoutId, onClose }: WorkoutDetailsModalProps) {
   const titleId = useId()
+  const { showToast } = useToast()
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const details = useLiveQuery(
     async () => (workoutId === null ? null : getWorkoutDetails(workoutId)),
     [workoutId],
   )
+
+  const handleDelete = async () => {
+    if (workoutId === null) return
+    setDeleting(true)
+    try {
+      await deleteWorkout(workoutId)
+      setDeleteOpen(false)
+      onClose()
+      showToast('Тренировка удалена')
+    } catch {
+      showToast('Не удалось удалить тренировку', 'error')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return (
     <Modal open={workoutId !== null} onClose={onClose} labelledBy={titleId}>
@@ -182,10 +203,34 @@ export function WorkoutDetailsModal({ workoutId, onClose }: WorkoutDetailsModalP
                   )
                 })}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(true)}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border border-red-400/20 bg-red-400/[0.06] py-3 text-[12px] font-semibold text-red-300 transition hover:bg-red-400/[0.12] hover:text-red-200 active:scale-[0.995]"
+              >
+                <Trash2 className="size-3.5" />
+                Удалить тренировку
+              </button>
             </>
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Удалить тренировку?"
+        description={
+          details
+            ? `«${details.workout.name}» и все её подходы будут удалены. Это действие нельзя отменить.`
+            : 'Тренировка и все её подходы будут удалены. Это действие нельзя отменить.'
+        }
+        confirmLabel="Удалить"
+        tone="danger"
+        busy={deleting}
+        onConfirm={() => void handleDelete()}
+        onClose={() => setDeleteOpen(false)}
+      />
     </Modal>
   )
 }

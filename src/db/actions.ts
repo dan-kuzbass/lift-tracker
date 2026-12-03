@@ -205,6 +205,49 @@ export async function addSet(workoutExerciseId: number): Promise<void> {
   })
 }
 
+export async function deleteSet(setId: number): Promise<void> {
+  const target = await db.sets.get(setId)
+  if (!target) return
+
+  await db.transaction('rw', db.sets, async () => {
+    await db.sets.delete(setId)
+    const remaining = await db.sets
+      .where('workoutExerciseId')
+      .equals(target.workoutExerciseId)
+      .sortBy('setNumber')
+
+    for (let index = 0; index < remaining.length; index += 1) {
+      const set = remaining[index]
+      if (set.id === undefined) continue
+      const setNumber = index + 1
+      if (set.setNumber !== setNumber) {
+        await db.sets.update(set.id, { setNumber })
+      }
+    }
+  })
+}
+
+export async function deleteWorkout(workoutId: number): Promise<void> {
+  await db.transaction(
+    'rw',
+    db.workouts,
+    db.workoutExercises,
+    db.sets,
+    async () => {
+      const links = await db.workoutExercises.where('workoutId').equals(workoutId).toArray()
+      const linkIds = links
+        .map((link) => link.id)
+        .filter((id): id is number => typeof id === 'number')
+
+      if (linkIds.length > 0) {
+        await db.sets.where('workoutExerciseId').anyOf(linkIds).delete()
+      }
+      await db.workoutExercises.where('workoutId').equals(workoutId).delete()
+      await db.workouts.delete(workoutId)
+    },
+  )
+}
+
 export async function deleteWorkoutExercise(workoutExerciseId: number): Promise<void> {
   await db.transaction('rw', db.workoutExercises, db.sets, async () => {
     await db.sets.where('workoutExerciseId').equals(workoutExerciseId).delete()

@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Dumbbell, Flag, Plus } from 'lucide-react'
-import { addExerciseToWorkout, finishWorkout, replaceWorkoutExercise } from '../db/actions'
+import { Dumbbell, Flag, Plus, Trash2 } from 'lucide-react'
+import {
+  addExerciseToWorkout,
+  deleteWorkout,
+  finishWorkout,
+  replaceWorkoutExercise,
+} from '../db/actions'
 import { db } from '../db/db'
 import {
   formatTimer,
@@ -43,6 +48,8 @@ export function WorkoutScreen({ workout }: WorkoutScreenProps) {
   const [replacing, setReplacing] = useState(false)
   const [finishOpen, setFinishOpen] = useState(false)
   const [finishing, setFinishing] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const entries = useLiveQuery(async () => {
     if (workout.id === undefined) return []
@@ -145,6 +152,21 @@ export function WorkoutScreen({ workout }: WorkoutScreenProps) {
     }
   }
 
+  const handleDelete = async () => {
+    if (workout.id === undefined) return
+    setDeleting(true)
+    try {
+      await deleteWorkout(workout.id)
+      hideRestTimer()
+      setDeleteOpen(false)
+      showToast('Тренировка удалена')
+    } catch {
+      showToast('Не удалось удалить тренировку', 'error')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const handleFinish = async () => {
     if (workout.id === undefined) return
     setFinishing(true)
@@ -173,15 +195,26 @@ export function WorkoutScreen({ workout }: WorkoutScreenProps) {
                 Тренировка идёт
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setFinishOpen(true)}
-              disabled={!loaded}
-              className="flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent/[0.08] px-3 py-1.5 text-[10px] font-semibold text-accent transition hover:bg-accent/[0.13] disabled:opacity-50"
-            >
-              <Flag className="size-3" />
-              Завершить
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(true)}
+                aria-label="Удалить тренировку"
+                title="Удалить тренировку"
+                className="flex size-8 items-center justify-center rounded-full border border-red-400/20 bg-red-400/[0.06] text-red-300 transition hover:bg-red-400/[0.12] hover:text-red-200"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setFinishOpen(true)}
+                disabled={!loaded}
+                className="flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent/[0.08] px-3 py-1.5 text-[10px] font-semibold text-accent transition hover:bg-accent/[0.13] disabled:opacity-50"
+              >
+                <Flag className="size-3" />
+                Завершить
+              </button>
+            </div>
           </div>
 
           <div className="mt-3 flex items-end justify-between gap-4">
@@ -323,6 +356,17 @@ export function WorkoutScreen({ workout }: WorkoutScreenProps) {
           setPendingReplacement(null)
           setReplaceLink(null)
         }}
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Удалить тренировку?"
+        description={`«${workout.name}» и все её подходы будут удалены. Это действие нельзя отменить.`}
+        confirmLabel="Удалить"
+        tone="danger"
+        busy={deleting}
+        onConfirm={() => void handleDelete()}
+        onClose={() => setDeleteOpen(false)}
       />
 
       <FinishWorkoutModal

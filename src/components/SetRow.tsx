@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { formatRpe, formatWeight } from '../lib/format'
 import type { WorkoutSet } from '../types'
 import { NumberStepper } from './ui/NumberStepper'
@@ -11,6 +11,7 @@ interface SetRowProps {
   onRepsChange: (value: number) => void
   onOpenRpe: () => void
   onToggle: () => void
+  onDelete: () => void
 }
 
 export function SetRow({
@@ -21,12 +22,13 @@ export function SetRow({
   onRepsChange,
   onOpenRpe,
   onToggle,
+  onDelete,
 }: SetRowProps) {
   const completed = set.isCompleted
 
   return (
     <div
-      className={`grid grid-cols-[14px_38px_minmax(0,1fr)_74px_34px_28px] items-center gap-x-1 rounded-xl px-1 py-1 transition-colors ${
+      className={`grid grid-cols-[14px_38px_minmax(0,1fr)_74px_34px_28px_24px] items-center gap-x-1 rounded-xl px-1 py-1 transition-colors ${
         completed ? 'bg-emerald-400/[0.055]' : ''
       }`}
     >
@@ -99,6 +101,16 @@ export function SetRow({
         }`}
       >
         <Check className="size-3.5" strokeWidth={3.5} />
+      </button>
+
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label={`Удалить подход ${set.setNumber}`}
+        title="Удалить подход"
+        className="flex size-6 items-center justify-center rounded-lg text-red-400/80 transition hover:bg-red-400/10 hover:text-red-300 active:scale-90"
+      >
+        <Trash2 className="size-3" />
       </button>
     </div>
   )

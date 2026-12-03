@@ -10,7 +10,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { db } from '../db/db'
-import { addSet, deleteWorkoutExercise, updateSet } from '../db/actions'
+import { addSet, deleteSet, deleteWorkoutExercise, updateSet } from '../db/actions'
 import { getLastExerciseSession } from '../db/queries'
 import {
   formatRpe,
@@ -59,6 +59,8 @@ export function ExerciseCard({
   const [rpeTarget, setRpeTarget] = useState<WorkoutSet | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [setToDelete, setSetToDelete] = useState<WorkoutSet | null>(null)
+  const [deletingSet, setDeletingSet] = useState(false)
   const { showToast } = useToast()
   const { start: startRest } = useRestTimer()
 
@@ -166,6 +168,20 @@ export function ExerciseCard({
     }
   }
 
+  const handleDeleteSet = async () => {
+    if (setToDelete?.id === undefined) return
+    setDeletingSet(true)
+    try {
+      await deleteSet(setToDelete.id)
+      setSetToDelete(null)
+      showToast('Подход удалён')
+    } catch {
+      showToast('Не удалось удалить подход', 'error')
+    } finally {
+      setDeletingSet(false)
+    }
+  }
+
   const handleDelete = async () => {
     if (workoutExercise.id === undefined) return
     setDeleting(true)
@@ -221,7 +237,7 @@ export function ExerciseCard({
               onClick={() => setDeleteOpen(true)}
               aria-label="Удалить упражнение"
               title="Удалить упражнение"
-              className="flex size-8 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-zinc-600 transition hover:bg-red-400/10 hover:text-red-300"
+              className="flex size-8 items-center justify-center rounded-xl border border-red-400/20 bg-red-400/[0.06] text-red-300 transition hover:bg-red-400/[0.12] hover:text-red-200"
             >
               <Trash2 className="size-3.5" />
             </button>
@@ -307,12 +323,13 @@ export function ExerciseCard({
         </div>
 
         <div className="mt-3">
-          <div className="grid grid-cols-[14px_38px_minmax(0,1fr)_74px_34px_28px] items-center gap-x-1 px-1 pb-1 text-[8px] font-semibold uppercase tracking-[0.08em] text-zinc-600">
+          <div className="grid grid-cols-[14px_38px_minmax(0,1fr)_74px_34px_28px_24px] items-center gap-x-1 px-1 pb-1 text-[8px] font-semibold uppercase tracking-[0.08em] text-zinc-600">
             <span className="text-center">№</span>
             <span className="text-center">Было</span>
             <span className="text-center">Вес</span>
             <span className="text-center">Повт.</span>
             <span className="text-center">RPE</span>
+            <span />
             <span />
           </div>
           <div className="space-y-0.5">
@@ -326,6 +343,7 @@ export function ExerciseCard({
                 onRepsChange={(value) => void persistSet(workoutSet.id, { reps: value })}
                 onOpenRpe={() => setRpeTarget(workoutSet)}
                 onToggle={() => void handleToggle(workoutSet)}
+                onDelete={() => setSetToDelete(workoutSet)}
               />
             ))}
           </div>
@@ -373,6 +391,21 @@ export function ExerciseCard({
           }
         }}
         onClose={() => setRpeTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={setToDelete !== null}
+        title="Удалить подход?"
+        description={
+          setToDelete
+            ? `Подход ${setToDelete.setNumber} будет удалён, оставшиеся подходы перенумеруются.`
+            : undefined
+        }
+        confirmLabel="Удалить"
+        tone="danger"
+        busy={deletingSet}
+        onConfirm={() => void handleDeleteSet()}
+        onClose={() => setSetToDelete(null)}
       />
 
       <ConfirmDialog

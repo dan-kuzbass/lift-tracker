@@ -196,7 +196,7 @@ export function HomeScreen() {
                     type="button"
                     onClick={() => setCycleDeleteOpen(true)}
                     disabled={busy !== null}
-                    className="text-[9px] font-medium text-zinc-600 underline-offset-4 transition hover:text-zinc-400 hover:underline disabled:opacity-50"
+                    className="text-[9px] font-medium text-red-300/80 underline-offset-4 transition hover:text-red-200 hover:underline disabled:opacity-50"
                   >
                     Прервать
                   </button>
