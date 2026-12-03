@@ -1,5 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Exercise, Workout, WorkoutExercise, WorkoutSet } from '../types'
+import type {
+  Exercise,
+  Workout,
+  WorkoutExercise,
+  WorkoutSet,
+  WorkoutTemplate,
+  WorkoutTemplateExercise,
+} from '../types'
 import { SEED_EXERCISES } from './seedExercises'
 
 export type LiftDatabase = Dexie & {
@@ -7,6 +14,8 @@ export type LiftDatabase = Dexie & {
   workouts: EntityTable<Workout, 'id'>
   workoutExercises: EntityTable<WorkoutExercise, 'id'>
   sets: EntityTable<WorkoutSet, 'id'>
+  workoutTemplates: EntityTable<WorkoutTemplate, 'id'>
+  workoutTemplateExercises: EntityTable<WorkoutTemplateExercise, 'id'>
 }
 
 export const db = new Dexie('podhod') as LiftDatabase
@@ -16,6 +25,15 @@ db.version(1).stores({
   workouts: '++id, status, date, cycleId',
   workoutExercises: '++id, workoutId, exerciseId',
   sets: '++id, workoutExerciseId',
+})
+
+db.version(2).stores({
+  exercises: '++id, name, muscleGroup',
+  workouts: '++id, status, date, cycleId, templateId',
+  workoutExercises: '++id, workoutId, exerciseId',
+  sets: '++id, workoutExerciseId',
+  workoutTemplates: '++id, name',
+  workoutTemplateExercises: '++id, templateId, exerciseId',
 })
 
 db.on('populate', () => {

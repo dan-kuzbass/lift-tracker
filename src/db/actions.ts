@@ -14,6 +14,12 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
+function workoutTimestamp(workout: Workout): number {
+  if (typeof workout.completedAt === 'number') return workout.completedAt
+  const parsed = Date.parse(workout.date)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
 function makeId(): string {
   try {
     return crypto.randomUUID()
@@ -151,6 +157,186 @@ export async function startBaseTemplateWorkout(): Promise<number> {
       await addExerciseToWorkout(id, bench, 1)
 
       return id
+    },
+  )
+}
+
+export interface WorkoutTemplateDraftExercise {
+  exerciseId: number
+  sets: number
+  reps: number
+}
+
+export interface CreateWorkoutTemplateInput {
+  name: string
+  exercises: WorkoutTemplateDraftExercise[]
+}
+
+export async function createWorkoutTemplate(
+  input: CreateWorkoutTemplateInput,
+): Promise<number> {
+  const name = input.name.trim()
+  if (name.length < 2) throw new Error('Введите название шаблона')
+  if (input.exercises.length === 0) throw new Error('Добавьте хотя бы одно упражнение')
+
+  return db.transaction(
+    'rw',
+    db.workoutTemplates,
+    db.workoutTemplateExercises,
+    async () => {
+      const templateId = requireId(
+        await db.workoutTemplates.add({ name, createdAt: nowIso() }),
+        'шаблон',
+      )
+
+      for (let index = 0; index < input.exercises.length; index += 1) {
+        const item = input.exercises[index]
+        await db.workoutTemplateExercises.add({
+          templateId,
+          exerciseId: item.exerciseId,
+          order: index,
+          sets: Math.max(1, Math.round(item.sets)),
+          reps: Math.max(1, Math.round(item.reps)),
+        })
+      }
+
+      return templateId
+    },
+  )
+}
+
+export async function deleteWorkoutTemplate(templateId: number): Promise<void> {
+  await db.transaction(
+    'rw',
+    db.workoutTemplates,
+    db.workoutTemplateExercises,
+    async () => {
+      await db.workoutTemplateExercises.where('templateId').equals(templateId).delete()
+      await db.workoutTemplates.delete(templateId)
+    },
+  )
+}
+
+export async function startWorkoutFromTemplate(templateId: number): Promise<number> {
+  const active = await getActiveWorkout()
+  if (active?.id !== undefined) return active.id
+
+  return db.transaction(
+    'rw',
+    [
+      db.exercises,
+      db.workouts,
+      db.workoutExercises,
+      db.sets,
+      db.workoutTemplates,
+      db.workoutTemplateExercises,
+    ],
+    async () => {
+      const template = await db.workoutTemplates.get(templateId)
+      if (!template) throw new Error('Шаблон не найден')
+
+      const templateExercises = await db.workoutTemplateExercises
+        .where('templateId')
+        .equals(templateId)
+        .sortBy('order')
+      if (templateExercises.length === 0) throw new Error('В шаблоне нет упражнений')
+
+      const previousWorkout = (
+        await db.workouts.where('templateId').equals(templateId).toArray()
+      )
+        .filter((workout) => workout.status === 'completed')
+        .sort((a, b) => workoutTimestamp(b) - workoutTimestamp(a))[0]
+
+      const previousLinks =
+        previousWorkout?.id !== undefined
+          ? await db.workoutExercises
+              .where('workoutId')
+              .equals(previousWorkout.id)
+              .toArray()
+          : []
+      const previousLinkIds = previousLinks
+        .map((link) => link.id)
+        .filter((id): id is number => typeof id === 'number')
+      const previousSets =
+        previousLinkIds.length > 0
+          ? await db.sets.where('workoutExerciseId').anyOf(previousLinkIds).toArray()
+          : []
+
+      const exerciseIds = [...new Set(templateExercises.map((item) => item.exerciseId))]
+      const exerciseRows = await db.exercises.bulkGet(exerciseIds)
+      const exerciseMap = new Map<number, Exercise>()
+      for (const exercise of exerciseRows) {
+        if (exercise?.id !== undefined) exerciseMap.set(exercise.id, exercise)
+      }
+
+      const workoutId = requireId(
+        await db.workouts.add({
+          name: template.name,
+          date: nowIso(),
+          durationSeconds: 0,
+          status: 'active',
+          startedAt: Date.now(),
+          templateId,
+        }),
+        'тренировку',
+      )
+
+      for (let index = 0; index < templateExercises.length; index += 1) {
+        const templateExercise = templateExercises[index]
+        if (!exerciseMap.has(templateExercise.exerciseId)) continue
+
+        const previousLink = previousLinks
+          .filter((link) => link.exerciseId === templateExercise.exerciseId)
+          .sort((a, b) => a.order - b.order)[0]
+        const previousLinkSets =
+          previousLink?.id !== undefined
+            ? previousSets
+                .filter((set) => set.workoutExerciseId === previousLink.id)
+                .sort((a, b) => a.setNumber - b.setNumber)
+            : []
+
+        const fallbackWeight =
+          previousLinkSets.find((set) => set.weight > 0)?.weight ?? 0
+        const targetWeight = previousLink?.targetWeight ?? fallbackWeight
+        const targetReps = previousLink?.targetReps ?? templateExercise.reps
+        const targetRpe = previousLink?.targetRpe ?? DEFAULT_RPE
+
+        const workoutExerciseId = requireId(
+          await db.workoutExercises.add({
+            workoutId,
+            exerciseId: templateExercise.exerciseId,
+            order: index,
+            targetWeight,
+            targetReps,
+            targetRpe,
+            planLabel: null,
+          }),
+          'упражнение',
+        )
+
+        const sourceSets =
+          previousLinkSets.length > 0
+            ? previousLinkSets
+            : Array.from({ length: templateExercise.sets }, (_, setIndex) => ({
+                setNumber: setIndex + 1,
+                weight: targetWeight ?? 0,
+                reps: targetReps ?? DEFAULT_TARGET_REPS,
+                rpe: targetRpe ?? DEFAULT_RPE,
+              }))
+
+        for (const source of sourceSets) {
+          await db.sets.add({
+            workoutExerciseId,
+            setNumber: source.setNumber,
+            weight: source.weight,
+            reps: source.reps,
+            rpe: source.rpe ?? DEFAULT_RPE,
+            isCompleted: false,
+          })
+        }
+      }
+
+      return workoutId
     },
   )
 }
@@ -430,16 +616,22 @@ export async function deleteCycle(cycleId: string): Promise<void> {
 export async function resetAllData(): Promise<void> {
   await db.transaction(
     'rw',
-    db.exercises,
-    db.workouts,
-    db.workoutExercises,
-    db.sets,
+    [
+      db.exercises,
+      db.workouts,
+      db.workoutExercises,
+      db.sets,
+      db.workoutTemplates,
+      db.workoutTemplateExercises,
+    ],
     async () => {
       await Promise.all([
         db.sets.clear(),
         db.workoutExercises.clear(),
         db.workouts.clear(),
         db.exercises.clear(),
+        db.workoutTemplateExercises.clear(),
+        db.workoutTemplates.clear(),
       ])
       await db.exercises.bulkAdd(SEED_EXERCISES)
     },

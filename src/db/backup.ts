@@ -1,15 +1,26 @@
-import type { Exercise, MuscleGroup, Workout, WorkoutExercise, WorkoutSet, WorkoutStatus } from '../types'
+import type {
+  Exercise,
+  MuscleGroup,
+  Workout,
+  WorkoutExercise,
+  WorkoutSet,
+  WorkoutStatus,
+  WorkoutTemplate,
+  WorkoutTemplateExercise,
+} from '../types'
 import { MUSCLE_GROUP_LABELS } from '../types'
 import { db } from './db'
 
 export interface BackupPayload {
   app: 'podhod'
-  version: 1
+  version: 1 | 2
   exportedAt: string
   exercises: Exercise[]
   workouts: Workout[]
   workoutExercises: WorkoutExercise[]
   sets: WorkoutSet[]
+  workoutTemplates: WorkoutTemplate[]
+  workoutTemplateExercises: WorkoutTemplateExercise[]
 }
 
 const muscleGroups = Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[]
@@ -54,7 +65,30 @@ function isWorkout(value: unknown): value is Workout {
     (value.cycleId === undefined || typeof value.cycleId === 'string') &&
     isOptionalNumber(value.cycleOrder) &&
     isOptionalNumber(value.week) &&
-    isOptionalNumber(value.day)
+    isOptionalNumber(value.day) &&
+    isOptionalNumber(value.templateId)
+  )
+}
+
+function isWorkoutTemplate(value: unknown): value is WorkoutTemplate {
+  if (!isRecord(value)) return false
+  return (
+    isNumber(value.id) &&
+    typeof value.name === 'string' &&
+    value.name.trim().length > 0 &&
+    typeof value.createdAt === 'string'
+  )
+}
+
+function isWorkoutTemplateExercise(value: unknown): value is WorkoutTemplateExercise {
+  if (!isRecord(value)) return false
+  return (
+    isNumber(value.id) &&
+    isNumber(value.templateId) &&
+    isNumber(value.exerciseId) &&
+    isNumber(value.order) &&
+    isNumber(value.sets) &&
+    isNumber(value.reps)
   )
 }
 
@@ -86,21 +120,32 @@ function isWorkoutSet(value: unknown): value is WorkoutSet {
 }
 
 export async function createBackupPayload(): Promise<BackupPayload> {
-  const [exercises, workouts, workoutExercises, sets] = await Promise.all([
+  const [
+    exercises,
+    workouts,
+    workoutExercises,
+    sets,
+    workoutTemplates,
+    workoutTemplateExercises,
+  ] = await Promise.all([
     db.exercises.toArray(),
     db.workouts.toArray(),
     db.workoutExercises.toArray(),
     db.sets.toArray(),
+    db.workoutTemplates.toArray(),
+    db.workoutTemplateExercises.toArray(),
   ])
 
   return {
     app: 'podhod',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     exercises,
     workouts,
     workoutExercises,
     sets,
+    workoutTemplates,
+    workoutTemplateExercises,
   }
 }
 
@@ -113,7 +158,7 @@ export function parseBackupFile(text: string): BackupPayload {
   }
 
   if (!isRecord(parsed)) throw new Error('Некорректная структура бэкапа')
-  if (parsed.app !== 'podhod' || parsed.version !== 1) {
+  if (parsed.app !== 'podhod' || (parsed.version !== 1 && parsed.version !== 2)) {
     throw new Error('Это не файл бэкапа «Подход»')
   }
   if (!Array.isArray(parsed.exercises) || !parsed.exercises.every(isExercise)) {
@@ -131,39 +176,68 @@ export function parseBackupFile(text: string): BackupPayload {
   if (!Array.isArray(parsed.sets) || !parsed.sets.every(isWorkoutSet)) {
     throw new Error('В бэкапе повреждены подходы')
   }
+  if (
+    parsed.workoutTemplates !== undefined &&
+    (!Array.isArray(parsed.workoutTemplates) ||
+      !parsed.workoutTemplates.every(isWorkoutTemplate))
+  ) {
+    throw new Error('В бэкапе повреждены шаблоны')
+  }
+  if (
+    parsed.workoutTemplateExercises !== undefined &&
+    (!Array.isArray(parsed.workoutTemplateExercises) ||
+      !parsed.workoutTemplateExercises.every(isWorkoutTemplateExercise))
+  ) {
+    throw new Error('В бэкапе повреждены упражнения шаблонов')
+  }
   if (parsed.exercises.length === 0) {
     throw new Error('Бэкап пуст')
   }
 
   return {
     app: 'podhod',
-    version: 1,
+    version: 2,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
     exercises: parsed.exercises as Exercise[],
     workouts: parsed.workouts as Workout[],
     workoutExercises: parsed.workoutExercises as WorkoutExercise[],
     sets: parsed.sets as WorkoutSet[],
+    workoutTemplates: (parsed.workoutTemplates ?? []) as WorkoutTemplate[],
+    workoutTemplateExercises: (parsed.workoutTemplateExercises ??
+      []) as WorkoutTemplateExercise[],
   }
 }
 
 export async function restoreBackup(payload: BackupPayload): Promise<void> {
   await db.transaction(
     'rw',
-    db.exercises,
-    db.workouts,
-    db.workoutExercises,
-    db.sets,
+    [
+      db.exercises,
+      db.workouts,
+      db.workoutExercises,
+      db.sets,
+      db.workoutTemplates,
+      db.workoutTemplateExercises,
+    ],
     async () => {
       await Promise.all([
         db.sets.clear(),
         db.workoutExercises.clear(),
         db.workouts.clear(),
         db.exercises.clear(),
+        db.workoutTemplateExercises.clear(),
+        db.workoutTemplates.clear(),
       ])
       await db.exercises.bulkAdd(payload.exercises)
       await db.workouts.bulkAdd(payload.workouts)
       await db.workoutExercises.bulkAdd(payload.workoutExercises)
       await db.sets.bulkAdd(payload.sets)
+      if (payload.workoutTemplates.length > 0) {
+        await db.workoutTemplates.bulkAdd(payload.workoutTemplates)
+      }
+      if (payload.workoutTemplateExercises.length > 0) {
+        await db.workoutTemplateExercises.bulkAdd(payload.workoutTemplateExercises)
+      }
     },
   )
 }

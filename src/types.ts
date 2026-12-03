@@ -40,6 +40,22 @@ export interface Workout {
   cycleOrder?: number
   week?: number
   day?: number
+  templateId?: number
+}
+
+export interface WorkoutTemplate {
+  id?: number
+  name: string
+  createdAt: string
+}
+
+export interface WorkoutTemplateExercise {
+  id?: number
+  templateId: number
+  exerciseId: number
+  order: number
+  sets: number
+  reps: number
 }
 
 export interface WorkoutExercise {

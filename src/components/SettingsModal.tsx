@@ -236,7 +236,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                   icon={Download}
                   iconTone="accent"
                   title="Скачать бэкап (JSON)"
-                  subtitle="История, упражнения и настройки цикла"
+                  subtitle="История, упражнения, шаблоны и цикл"
                   onClick={() => void handleBackup()}
                   disabled={busy !== null}
                   trailing={

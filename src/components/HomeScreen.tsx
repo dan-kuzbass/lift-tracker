@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   CircleSlash2,
+  ClipboardList,
   Dumbbell,
   History,
   Loader2,
@@ -12,15 +13,22 @@ import {
   Plus,
   Settings,
   Smartphone,
+  Trash2,
   Trophy,
 } from 'lucide-react'
 import {
   deleteCycle,
+  deleteWorkoutTemplate,
   startBaseTemplateWorkout,
   startEmptyWorkout,
   startPlannedWorkout,
+  startWorkoutFromTemplate,
 } from '../db/actions'
-import { getActiveCycleInfo, getRecentWorkoutSummaries } from '../db/queries'
+import {
+  getActiveCycleInfo,
+  getRecentWorkoutSummaries,
+  getWorkoutTemplateSummaries,
+} from '../db/queries'
 import { CYCLE_WEEK_LABELS } from '../lib/cycle'
 import {
   formatDurationLabel,
@@ -31,14 +39,17 @@ import {
   pluralRu,
 } from '../lib/format'
 import { usePwaInstall } from '../hooks/usePwaInstall'
+import type { WorkoutTemplate } from '../types'
 import { CycleSetupModal } from './CycleSetupModal'
 import { SettingsModal } from './SettingsModal'
+import { StartWorkoutModal } from './StartWorkoutModal'
+import { TemplateEditorModal } from './TemplateEditorModal'
 import { WorkoutDetailsModal } from './WorkoutDetailsModal'
 import { Brand } from './ui/Brand'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { useToast } from './ui/Toast'
 
-type BusyAction = 'empty' | 'base' | 'cycle' | 'delete-cycle' | null
+type BusyAction = 'base' | 'cycle' | 'delete-cycle' | null
 
 export function HomeScreen() {
   const { showToast } = useToast()
@@ -47,21 +58,59 @@ export function HomeScreen() {
   const [cycleSetupOpen, setCycleSetupOpen] = useState(false)
   const [detailsWorkoutId, setDetailsWorkoutId] = useState<number | null>(null)
   const [cycleDeleteOpen, setCycleDeleteOpen] = useState(false)
+  const [startOpen, setStartOpen] = useState(false)
+  const [templateEditorOpen, setTemplateEditorOpen] = useState(false)
+  const [templateToDelete, setTemplateToDelete] = useState<WorkoutTemplate | null>(null)
+  const [deletingTemplate, setDeletingTemplate] = useState(false)
   const [busy, setBusy] = useState<BusyAction>(null)
+  const [startBusy, setStartBusy] = useState<'empty' | number | null>(null)
   const [installing, setInstalling] = useState(false)
 
   const recentWorkouts = useLiveQuery(() => getRecentWorkoutSummaries(5), [])
   const cycle = useLiveQuery(() => getActiveCycleInfo(), [])
+  const templateSummaries = useLiveQuery(() => getWorkoutTemplateSummaries(), [])
 
   const handleStartEmpty = async () => {
-    if (busy !== null) return
-    setBusy('empty')
+    if (startBusy !== null) return
+    setStartBusy('empty')
     try {
       await startEmptyWorkout()
+      setStartOpen(false)
     } catch {
       showToast('Не удалось начать тренировку', 'error')
     } finally {
-      setBusy(null)
+      setStartBusy(null)
+    }
+  }
+
+  const handleStartTemplate = async (templateId: number) => {
+    if (startBusy !== null) return
+    setStartBusy(templateId)
+    try {
+      await startWorkoutFromTemplate(templateId)
+      setStartOpen(false)
+      showToast('Тренировка начата', 'success')
+    } catch (caught) {
+      showToast(
+        caught instanceof Error ? caught.message : 'Не удалось начать тренировку',
+        'error',
+      )
+    } finally {
+      setStartBusy(null)
+    }
+  }
+
+  const handleDeleteTemplate = async () => {
+    if (templateToDelete?.id === undefined || deletingTemplate) return
+    setDeletingTemplate(true)
+    try {
+      await deleteWorkoutTemplate(templateToDelete.id)
+      setTemplateToDelete(null)
+      showToast('Шаблон удалён')
+    } catch {
+      showToast('Не удалось удалить шаблон', 'error')
+    } finally {
+      setDeletingTemplate(false)
     }
   }
 
@@ -158,25 +207,21 @@ export function HomeScreen() {
 
         <button
           type="button"
-          onClick={() => void handleStartEmpty()}
-          disabled={busy !== null}
+          onClick={() => setStartOpen(true)}
+          disabled={busy !== null || startBusy !== null}
           className="group relative mt-5 flex w-full items-center gap-3 overflow-hidden rounded-[26px] bg-accent p-3.5 text-left text-black shadow-[0_18px_50px_rgba(211,249,95,0.13)] transition hover:bg-accent-strong active:scale-[0.995] disabled:opacity-70"
         >
           <span className="pointer-events-none absolute -right-8 -top-12 size-36 rounded-full border border-black/[0.06]" />
           <span className="pointer-events-none absolute -right-3 -top-5 size-20 rounded-full border border-black/[0.05]" />
           <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-black/[0.1] text-black">
-            {busy === 'empty' ? (
-              <Loader2 className="size-5 animate-spin" />
-            ) : (
-              <Plus className="size-5" strokeWidth={2.6} />
-            )}
+            <Plus className="size-5" strokeWidth={2.6} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[14px] font-semibold leading-tight">
-              Начать пустую тренировку
+              Начать тренировку
             </span>
             <span className="mt-1 block text-[10px] font-medium text-black/55">
-              Свободный режим · любые упражнения
+              Пустая или из шаблона
             </span>
           </span>
           <ArrowUpRight className="size-4 shrink-0 text-black/55 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
@@ -295,12 +340,81 @@ export function HomeScreen() {
                 Шаблоны
               </h2>
             </div>
-            <span className="pb-0.5 text-[9px] text-zinc-700">
-              {cycle ? '1 доступен' : '2 доступны'}
-            </span>
+            <button
+              type="button"
+              onClick={() => setTemplateEditorOpen(true)}
+              disabled={busy !== null || startBusy !== null}
+              className="flex items-center gap-1 pb-0.5 text-[10px] font-medium text-accent transition hover:text-accent-strong disabled:opacity-50"
+            >
+              <Plus className="size-3" />
+              Создать
+            </button>
           </div>
 
           <div className="mt-2.5 space-y-2">
+            {templateSummaries === undefined ? (
+              <div className="h-[66px] animate-pulse rounded-3xl border border-white/[0.05] bg-white/[0.02]" />
+            ) : templateSummaries.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-white/[0.08] bg-white/[0.012] px-4 py-5 text-center text-[10px] leading-relaxed text-zinc-600">
+                Своих шаблонов пока нет. Создайте шаблон — упражнения и веса подтянутся из
+                прошлой тренировки.
+              </div>
+            ) : (
+              templateSummaries.map(({ template, exerciseCount }) => {
+                const templateId = template.id
+                return (
+                  <div
+                    key={templateId ?? template.name}
+                    className="flex items-center gap-2 rounded-3xl border border-white/[0.07] bg-white/[0.025] p-3 transition hover:border-white/[0.12] hover:bg-white/[0.04]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (templateId !== undefined) void handleStartTemplate(templateId)
+                      }}
+                      disabled={busy !== null || startBusy !== null}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-60"
+                    >
+                      <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-accent/15 bg-accent/[0.06] text-accent">
+                        <ClipboardList className="size-5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12px] font-semibold text-zinc-100">
+                          {template.name}
+                        </span>
+                        <span className="mt-0.5 block text-[9.5px] leading-snug text-zinc-500">
+                          {exerciseCount}{' '}
+                          {pluralRu(exerciseCount, [
+                            'упражнение',
+                            'упражнения',
+                            'упражнений',
+                          ])}{' '}
+                          · веса с прошлого раза
+                        </span>
+                      </span>
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.07] text-zinc-600">
+                        {startBusy === templateId ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <ChevronRight className="size-3.5" />
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTemplateToDelete(template)}
+                      disabled={deletingTemplate}
+                      aria-label={`Удалить шаблон ${template.name}`}
+                      title="Удалить шаблон"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-red-400/20 bg-red-400/[0.06] text-red-300 transition hover:bg-red-400/[0.12] hover:text-red-200 disabled:opacity-50"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                )
+              })
+            )}
+
             <button
               type="button"
               onClick={() => void handleStartBase()}
@@ -479,6 +593,39 @@ export function HomeScreen() {
       <WorkoutDetailsModal
         workoutId={detailsWorkoutId}
         onClose={() => setDetailsWorkoutId(null)}
+      />
+
+      <StartWorkoutModal
+        open={startOpen}
+        templates={templateSummaries ?? []}
+        loading={templateSummaries === undefined}
+        busy={startBusy}
+        onStartEmpty={() => void handleStartEmpty()}
+        onStartTemplate={(templateId) => void handleStartTemplate(templateId)}
+        onCreateTemplate={() => {
+          setStartOpen(false)
+          setTemplateEditorOpen(true)
+        }}
+        onClose={() => setStartOpen(false)}
+      />
+
+      {templateEditorOpen ? (
+        <TemplateEditorModal open onClose={() => setTemplateEditorOpen(false)} />
+      ) : null}
+
+      <ConfirmDialog
+        open={templateToDelete !== null}
+        title="Удалить шаблон?"
+        description={
+          templateToDelete
+            ? `«${templateToDelete.name}» будет удалён. Завершённые тренировки останутся в истории.`
+            : undefined
+        }
+        confirmLabel="Удалить"
+        tone="danger"
+        busy={deletingTemplate}
+        onConfirm={() => void handleDeleteTemplate()}
+        onClose={() => setTemplateToDelete(null)}
       />
 
       <ConfirmDialog

@@ -1,5 +1,11 @@
 import { bestE1RM } from '../lib/progression'
-import type { Exercise, Workout, WorkoutExercise, WorkoutSet } from '../types'
+import type {
+  Exercise,
+  Workout,
+  WorkoutExercise,
+  WorkoutSet,
+  WorkoutTemplate,
+} from '../types'
 import { db } from './db'
 
 export interface ExerciseSession {
@@ -28,6 +34,30 @@ export interface WorkoutDetails {
   completedSets: number
   totalSets: number
   bestE1RM: number
+}
+
+export interface WorkoutTemplateSummary {
+  template: WorkoutTemplate
+  exerciseCount: number
+}
+
+export async function getWorkoutTemplateSummaries(): Promise<WorkoutTemplateSummary[]> {
+  const [templates, templateExercises] = await Promise.all([
+    db.workoutTemplates.toArray(),
+    db.workoutTemplateExercises.toArray(),
+  ])
+
+  const counts = new Map<number, number>()
+  for (const item of templateExercises) {
+    counts.set(item.templateId, (counts.get(item.templateId) ?? 0) + 1)
+  }
+
+  return templates
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    .map((template) => ({
+      template,
+      exerciseCount: template.id !== undefined ? (counts.get(template.id) ?? 0) : 0,
+    }))
 }
 
 export interface ActiveCycleInfo {
