@@ -5,6 +5,7 @@ import {
   Calculator,
   ChevronUp,
   Plus,
+  Settings2,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -12,6 +13,7 @@ import {
 import { db } from '../db/db'
 import { addSet, deleteSet, deleteWorkoutExercise, updateSet } from '../db/actions'
 import { getLastExerciseSession } from '../db/queries'
+import { getSettings } from '../db/settings'
 import {
   formatRpe,
   formatTonnage,
@@ -24,6 +26,7 @@ import { MUSCLE_GROUP_LABELS } from '../types'
 import { useRestTimer } from '../hooks/useRestTimer'
 import { useToast } from './ui/Toast'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { ExerciseProgressionSheet } from './ExerciseProgressionSheet'
 import { PlateCalculatorModal } from './PlateCalculatorModal'
 import { RpePicker } from './RpePicker'
 import { SetRow } from './SetRow'
@@ -56,6 +59,7 @@ export function ExerciseCard({
   onReplaceRequest,
 }: ExerciseCardProps) {
   const [plateModalOpen, setPlateModalOpen] = useState(false)
+  const [progressionOpen, setProgressionOpen] = useState(false)
   const [rpeTarget, setRpeTarget] = useState<WorkoutSet | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -72,14 +76,29 @@ export function ExerciseCard({
     [exercise.id, workoutId],
   )
 
+  const settings = useLiveQuery(() => getSettings(), [])
+  const isPro = settings?.mode === 'pro'
+
   const recommendation = useMemo(() => {
     if (!session) return null
-    return computeRecommendation(
-      session.sets,
-      exercise.weightStep,
-      session.workoutExercise.targetReps,
-    )
-  }, [session, exercise.weightStep])
+    return computeRecommendation(session.sets, {
+      weightStep: exercise.weightStep,
+      repsMin: session.workoutExercise.targetRepsMin ?? exercise.repsMin,
+      repsMax: session.workoutExercise.targetRepsMax ?? exercise.repsMax,
+      deloadPercent: exercise.deloadPercent,
+      rpeThreshold: exercise.rpeThreshold,
+      neutralRpeHolds: settings?.neutralRpeHolds ?? false,
+      previousTargetReps: session.workoutExercise.targetReps,
+    })
+  }, [
+    session,
+    exercise.weightStep,
+    exercise.repsMin,
+    exercise.repsMax,
+    exercise.deloadPercent,
+    exercise.rpeThreshold,
+    settings?.neutralRpeHolds,
+  ])
 
   const previousByNumber = useMemo(() => {
     const map = new Map<number, WorkoutSet>()
@@ -100,6 +119,15 @@ export function ExerciseCard({
       : (recommendation?.weight ?? storedTargetWeight)
   const targetReps =
     workoutExercise.targetReps ?? recommendation?.reps ?? sets[0]?.reps ?? 5
+  const targetRepsMin =
+    workoutExercise.targetRepsMin ?? recommendation?.targetRepsMin ?? exercise.repsMin ?? null
+  const targetRepsMax =
+    workoutExercise.targetRepsMax ?? recommendation?.targetRepsMax ?? exercise.repsMax ?? null
+  const hasRepsRange =
+    isPro &&
+    typeof targetRepsMin === 'number' &&
+    typeof targetRepsMax === 'number' &&
+    targetRepsMax > targetRepsMin
   const targetRpe = workoutExercise.targetRpe ?? 8
 
   const previousText = useMemo(() => {
@@ -219,6 +247,17 @@ export function ExerciseCard({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {isPro ? (
+              <button
+                type="button"
+                onClick={() => setProgressionOpen(true)}
+                aria-label="Настройки прогрессии"
+                title="Настройки прогрессии"
+                className="flex size-8 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200"
+              >
+                <Settings2 className="size-3.5" />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setPlateModalOpen(true)}
@@ -277,7 +316,7 @@ export function ExerciseCard({
                 <span className="text-[9px] text-accent/50">кг</span>
                 <span className="text-[10px] text-zinc-600">×</span>
                 <span className="text-[15px] font-semibold leading-tight text-zinc-100 tabular-nums">
-                  {targetReps}
+                  {hasRepsRange ? `${targetRepsMin}–${targetRepsMax}` : targetReps}
                 </span>
               </div>
               <p className="mt-1 text-[9px] text-zinc-600">
@@ -311,7 +350,9 @@ export function ExerciseCard({
                     ? `+${formatWeight(scenarioDelta)} кг`
                     : scenarioDelta !== null && scenarioDelta < 0
                       ? `${formatWeight(scenarioDelta)} кг`
-                      : 'вес сохранён'}
+                      : recommendation.repsIncreased
+                        ? '+1 повтор'
+                        : 'вес сохранён'}
                 </span>
               </span>
             ) : (
@@ -385,6 +426,14 @@ export function ExerciseCard({
         exerciseName={exercise.name}
         onClose={() => setPlateModalOpen(false)}
       />
+
+      {progressionOpen ? (
+        <ExerciseProgressionSheet
+          open
+          exercise={exercise}
+          onClose={() => setProgressionOpen(false)}
+        />
+      ) : null}
 
       <RpePicker
         open={rpeTarget !== null}

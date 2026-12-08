@@ -29,6 +29,10 @@ export interface Exercise {
   muscleGroup: MuscleGroup
   isCompound: boolean
   weightStep: number
+  repsMin?: number | null
+  repsMax?: number | null
+  deloadPercent?: number | null
+  rpeThreshold?: number | null
 }
 
 export type WorkoutStatus = 'planned' | 'active' | 'completed'
@@ -61,6 +65,8 @@ export interface WorkoutTemplateExercise {
   order: number
   sets: number
   reps: number
+  repsMin?: number | null
+  repsMax?: number | null
 }
 
 export interface WorkoutExercise {
@@ -70,9 +76,13 @@ export interface WorkoutExercise {
   order: number
   targetWeight?: number | null
   targetReps?: number | null
+  targetRepsMin?: number | null
+  targetRepsMax?: number | null
   targetRpe?: number | null
   planLabel?: string | null
 }
+
+export type SetType = 'warmup' | 'working' | 'amrap'
 
 export interface WorkoutSet {
   id?: number
@@ -81,5 +91,6 @@ export interface WorkoutSet {
   weight: number
   reps: number
   rpe?: number | null
+  type?: SetType
   isCompleted: boolean
 }

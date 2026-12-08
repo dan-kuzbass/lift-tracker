@@ -48,7 +48,11 @@ function isExercise(value: unknown): value is Exercise {
     typeof value.muscleGroup === 'string' &&
     muscleGroups.includes(value.muscleGroup as MuscleGroup) &&
     typeof value.isCompound === 'boolean' &&
-    isNumber(value.weightStep)
+    isNumber(value.weightStep) &&
+    isOptionalNumber(value.repsMin) &&
+    isOptionalNumber(value.repsMax) &&
+    isOptionalNumber(value.deloadPercent) &&
+    isOptionalNumber(value.rpeThreshold)
   )
 }
 
@@ -89,7 +93,9 @@ function isWorkoutTemplateExercise(value: unknown): value is WorkoutTemplateExer
     isNumber(value.exerciseId) &&
     isNumber(value.order) &&
     isNumber(value.sets) &&
-    isNumber(value.reps)
+    isNumber(value.reps) &&
+    isOptionalNumber(value.repsMin) &&
+    isOptionalNumber(value.repsMax)
   )
 }
 
@@ -102,6 +108,8 @@ function isWorkoutExercise(value: unknown): value is WorkoutExercise {
     isNumber(value.order) &&
     isOptionalNumber(value.targetWeight) &&
     isOptionalNumber(value.targetReps) &&
+    isOptionalNumber(value.targetRepsMin) &&
+    isOptionalNumber(value.targetRepsMax) &&
     isOptionalNumber(value.targetRpe) &&
     (value.planLabel === undefined || value.planLabel === null || typeof value.planLabel === 'string')
   )
@@ -121,6 +129,11 @@ function isWorkoutSet(value: unknown): value is WorkoutSet {
     isNumber(value.weight) &&
     isNumber(value.reps) &&
     isOptionalNumber(value.rpe) &&
+    (value.type === undefined ||
+      value.type === null ||
+      value.type === 'warmup' ||
+      value.type === 'working' ||
+      value.type === 'amrap') &&
     typeof value.isCompleted === 'boolean'
   )
 }

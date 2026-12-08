@@ -156,6 +156,15 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     }
   }
 
+  const handleNeutralToggle = async () => {
+    if (!settings) return
+    try {
+      await updateSettings({ neutralRpeHolds: !settings.neutralRpeHolds })
+    } catch {
+      showToast('Не удалось сохранить настройку', 'error')
+    }
+  }
+
   const handleFile = async (file: File | undefined) => {
     if (!file) return
     if (file.size > 20 * 1024 * 1024) {
@@ -308,6 +317,35 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 Базовый режим проще и не мешает. Pro добавляет продвинутые настройки
                 упражнений и шаблонов.
               </p>
+              {settings?.mode === 'pro' ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.neutralRpeHolds}
+                  onClick={() => void handleNeutralToggle()}
+                  className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3 text-left transition hover:bg-white/[0.035]"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-semibold text-zinc-100">
+                      RPE 8 = удержание
+                    </span>
+                    <span className="mt-0.5 block text-[9px] leading-snug text-zinc-600">
+                      Не повышать вес после нейтрального RPE 8: сначала добавить повтор
+                    </span>
+                  </span>
+                  <span
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition ${
+                      settings.neutralRpeHolds ? 'bg-accent' : 'bg-white/[0.12]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 size-4 rounded-full bg-white transition-all ${
+                        settings.neutralRpeHolds ? 'left-[18px]' : 'left-0.5'
+                      }`}
+                    />
+                  </span>
+                </button>
+              ) : null}
             </div>
 
             <div className="mt-5">

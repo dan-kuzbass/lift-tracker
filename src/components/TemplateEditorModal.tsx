@@ -1,7 +1,12 @@
 import { useEffect, useId, useState } from 'react'
 import { Check, Dumbbell, Loader2, Plus, Trash2, X } from 'lucide-react'
-import { createWorkoutTemplate, updateWorkoutTemplate } from '../db/actions'
+import {
+  createWorkoutTemplate,
+  updateWorkoutTemplate,
+  type WorkoutTemplateDraftExercise,
+} from '../db/actions'
 import { getWorkoutTemplateDetails } from '../db/queries'
+import type { AppMode } from '../db/settings'
 import type { Exercise } from '../types'
 import { MUSCLE_GROUP_LABELS } from '../types'
 import { ExercisePickerModal } from './ExercisePickerModal'
@@ -11,6 +16,7 @@ import { useToast } from './ui/Toast'
 
 interface TemplateEditorModalProps {
   open: boolean
+  mode: AppMode
   templateId?: number
   onClose: () => void
 }
@@ -19,9 +25,16 @@ interface DraftExercise {
   exercise: Exercise
   sets: number
   reps: number
+  repsMin: number | null
+  repsMax: number | null
 }
 
-export function TemplateEditorModal({ open, templateId, onClose }: TemplateEditorModalProps) {
+export function TemplateEditorModal({
+  open,
+  mode,
+  templateId,
+  onClose,
+}: TemplateEditorModalProps) {
   const titleId = useId()
   const { showToast } = useToast()
   const isEditing = templateId !== undefined
@@ -45,7 +58,15 @@ export function TemplateEditorModal({ open, templateId, onClose }: TemplateEdito
           return
         }
         setName(details.template.name)
-        setItems(details.exercises)
+        setItems(
+          details.exercises.map((item) => ({
+            exercise: item.exercise,
+            sets: item.sets,
+            reps: item.reps,
+            repsMin: item.repsMin,
+            repsMax: item.repsMax,
+          })),
+        )
       })
       .catch(() => {
         if (!cancelled) setError('Не удалось загрузить шаблон')
@@ -66,13 +87,19 @@ export function TemplateEditorModal({ open, templateId, onClose }: TemplateEdito
   const handleAddExercise = (exercise: Exercise) => {
     setItems((current) => {
       if (current.some((item) => item.exercise.id === exercise.id)) return current
-      return [...current, { exercise, sets: 3, reps: 5 }]
+      return [
+        ...current,
+        { exercise, sets: 3, reps: 5, repsMin: null, repsMax: null },
+      ]
     })
     setPickerOpen(false)
     setError(null)
   }
 
-  const updateItem = (index: number, patch: Partial<Pick<DraftExercise, 'sets' | 'reps'>>) => {
+  const updateItem = (
+    index: number,
+    patch: Partial<Pick<DraftExercise, 'sets' | 'reps' | 'repsMin' | 'repsMax'>>,
+  ) => {
     setItems((current) =>
       current.map((item, itemIndex) =>
         itemIndex === index ? { ...item, ...patch } : item,
@@ -87,16 +114,24 @@ export function TemplateEditorModal({ open, templateId, onClose }: TemplateEdito
       return
     }
 
-    const exercises = items
-      .map((item) => ({
-        exerciseId: item.exercise.id,
-        sets: item.sets,
-        reps: item.reps,
-      }))
-      .filter(
-        (item): item is { exerciseId: number; sets: number; reps: number } =>
-          item.exerciseId !== undefined,
-      )
+    const exercises: WorkoutTemplateDraftExercise[] = []
+    for (const item of items) {
+      const exerciseId = item.exercise.id
+      if (exerciseId === undefined) continue
+      if (mode === 'pro') {
+        const repsMin = Math.max(1, Math.round(item.repsMin ?? item.reps))
+        const repsMax = Math.max(repsMin, Math.round(item.repsMax ?? repsMin))
+        exercises.push({
+          exerciseId,
+          sets: item.sets,
+          reps: repsMin,
+          repsMin,
+          repsMax,
+        })
+      } else {
+        exercises.push({ exerciseId, sets: item.sets, reps: item.reps })
+      }
+    }
 
     if (exercises.length === 0) {
       setError('Добавьте хотя бы одно упражнение')
@@ -243,23 +278,76 @@ export function TemplateEditorModal({ open, templateId, onClose }: TemplateEdito
                               />
                             </div>
                           </label>
-                          <label className="flex flex-col gap-1">
-                            <span className="text-[8px] font-medium uppercase tracking-[0.12em] text-zinc-600">
-                              Повторы
-                            </span>
-                            <div className="w-[72px]">
-                              <NumberStepper
-                                value={item.reps}
-                                onChange={(value) => updateItem(index, { reps: value })}
-                                step={1}
-                                min={1}
-                                max={100}
-                                integer
-                                dense
-                                ariaLabel={`Повторы: ${item.exercise.name}`}
-                              />
-                            </div>
-                          </label>
+                          {mode === 'pro' ? (
+                            <>
+                              <label className="flex flex-col gap-1">
+                                <span className="text-[8px] font-medium uppercase tracking-[0.12em] text-zinc-600">
+                                  От
+                                </span>
+                                <div className="w-[72px]">
+                                  <NumberStepper
+                                    value={item.repsMin ?? item.reps}
+                                    onChange={(value) => {
+                                      const repsMin = Math.max(1, Math.round(value))
+                                      const repsMax = Math.max(
+                                        repsMin,
+                                        item.repsMax ?? item.repsMin ?? item.reps,
+                                      )
+                                      updateItem(index, { repsMin, repsMax })
+                                    }}
+                                    step={1}
+                                    min={1}
+                                    max={100}
+                                    integer
+                                    dense
+                                    ariaLabel={`Минимум повторов: ${item.exercise.name}`}
+                                  />
+                                </div>
+                              </label>
+                              <label className="flex flex-col gap-1">
+                                <span className="text-[8px] font-medium uppercase tracking-[0.12em] text-zinc-600">
+                                  До
+                                </span>
+                                <div className="w-[72px]">
+                                  <NumberStepper
+                                    value={item.repsMax ?? item.repsMin ?? item.reps}
+                                    onChange={(value) => {
+                                      const repsMax = Math.max(1, Math.round(value))
+                                      const repsMin = Math.min(
+                                        repsMax,
+                                        item.repsMin ?? item.reps,
+                                      )
+                                      updateItem(index, { repsMin, repsMax })
+                                    }}
+                                    step={1}
+                                    min={1}
+                                    max={100}
+                                    integer
+                                    dense
+                                    ariaLabel={`Максимум повторов: ${item.exercise.name}`}
+                                  />
+                                </div>
+                              </label>
+                            </>
+                          ) : (
+                            <label className="flex flex-col gap-1">
+                              <span className="text-[8px] font-medium uppercase tracking-[0.12em] text-zinc-600">
+                                Повторы
+                              </span>
+                              <div className="w-[72px]">
+                                <NumberStepper
+                                  value={item.reps}
+                                  onChange={(value) => updateItem(index, { reps: value })}
+                                  step={1}
+                                  min={1}
+                                  max={100}
+                                  integer
+                                  dense
+                                  ariaLabel={`Повторы: ${item.exercise.name}`}
+                                />
+                              </div>
+                            </label>
+                          )}
                         </div>
                       </div>
                     ))}

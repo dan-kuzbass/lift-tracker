@@ -52,6 +52,28 @@ db.version(3).stores({
   settings: 'key',
 })
 
+db.version(4)
+  .stores({
+    exercises: '++id, name, muscleGroup',
+    workouts: '++id, status, date, cycleId, templateId',
+    workoutExercises: '++id, workoutId, exerciseId',
+    sets: '++id, workoutExerciseId',
+    workoutTemplates: '++id, name',
+    workoutTemplateExercises: '++id, templateId, exerciseId',
+    settings: 'key',
+  })
+  .upgrade(async (transaction) => {
+    await transaction
+      .table('workoutTemplateExercises')
+      .toCollection()
+      .modify((item: Record<string, unknown>) => {
+        const reps = item.reps
+        if (typeof reps !== 'number') return
+        if (typeof item.repsMin !== 'number') item.repsMin = reps
+        if (typeof item.repsMax !== 'number') item.repsMax = reps
+      })
+  })
+
 db.on('populate', () => {
   void db.exercises.bulkAdd(SEED_EXERCISES)
 })

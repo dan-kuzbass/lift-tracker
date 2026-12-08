@@ -45,6 +45,8 @@ export interface WorkoutTemplateExerciseDetails {
   exercise: Exercise
   sets: number
   reps: number
+  repsMin: number | null
+  repsMax: number | null
 }
 
 export interface WorkoutTemplateDetails {
@@ -74,7 +76,13 @@ export async function getWorkoutTemplateDetails(
   for (const item of templateExercises) {
     const exercise = exerciseMap.get(item.exerciseId)
     if (!exercise) continue
-    exercises.push({ exercise, sets: item.sets, reps: item.reps })
+    exercises.push({
+      exercise,
+      sets: item.sets,
+      reps: item.reps,
+      repsMin: item.repsMin ?? null,
+      repsMax: item.repsMax ?? null,
+    })
   }
 
   return { template, exercises }

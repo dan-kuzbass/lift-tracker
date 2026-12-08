@@ -1,10 +1,11 @@
 import type { CycleInput } from '../lib/cycle'
 import { buildPowerliftingCycle, CYCLE_WORKOUTS_COUNT } from '../lib/cycle'
-import { computeRecommendation } from '../lib/progression'
+import { computeRecommendation, type ProgressionConfig } from '../lib/progression'
 import type { Exercise, MuscleGroup, Workout, WorkoutSet } from '../types'
 import { db } from './db'
 import { getLastExerciseSession } from './queries'
 import { defaultWeightStep, SEED_EXERCISES } from './seedExercises'
+import { getSettings, type AppSettings } from './settings'
 
 const DEFAULT_SET_COUNT = 3
 const DEFAULT_TARGET_REPS = 5
@@ -31,6 +32,23 @@ function makeId(): string {
 function requireId(id: number | undefined, label: string): number {
   if (typeof id !== 'number') throw new Error(`Не удалось сохранить ${label}`)
   return id
+}
+
+function progressionConfig(
+  exercise: Exercise,
+  settings: AppSettings,
+  previousTargetReps: number | null | undefined,
+  overrides?: { repsMin?: number | null; repsMax?: number | null },
+): ProgressionConfig {
+  return {
+    weightStep: exercise.weightStep,
+    repsMin: overrides?.repsMin ?? exercise.repsMin,
+    repsMax: overrides?.repsMax ?? exercise.repsMax,
+    deloadPercent: exercise.deloadPercent,
+    rpeThreshold: exercise.rpeThreshold,
+    neutralRpeHolds: settings.neutralRpeHolds,
+    previousTargetReps,
+  }
 }
 
 async function getActiveWorkout(): Promise<Workout | undefined> {
@@ -67,11 +85,11 @@ export async function addExerciseToWorkout(
   if (workout.status !== 'active') throw new Error('Тренировка уже завершена')
 
   const session = await getLastExerciseSession(exercise.id, workoutId)
+  const settings = await getSettings()
   const recommendation = session
     ? computeRecommendation(
         session.sets,
-        exercise.weightStep,
-        session.workoutExercise.targetReps,
+        progressionConfig(exercise, settings, session.workoutExercise.targetReps),
       )
     : null
 
@@ -93,6 +111,8 @@ export async function addExerciseToWorkout(
       order: nextOrder,
       targetWeight,
       targetReps,
+      targetRepsMin: recommendation?.targetRepsMin ?? exercise.repsMin ?? null,
+      targetRepsMax: recommendation?.targetRepsMax ?? exercise.repsMax ?? null,
       targetRpe: DEFAULT_RPE,
       planLabel: null,
     }),
@@ -165,6 +185,8 @@ export interface WorkoutTemplateDraftExercise {
   exerciseId: number
   sets: number
   reps: number
+  repsMin?: number
+  repsMax?: number
 }
 
 export interface CreateWorkoutTemplateInput {
@@ -185,12 +207,16 @@ async function addTemplateExercises(
 ): Promise<void> {
   for (let index = 0; index < exercises.length; index += 1) {
     const item = exercises[index]
+    const repsMin = Math.max(1, Math.round(item.repsMin ?? item.reps))
+    const repsMax = Math.max(repsMin, Math.round(item.repsMax ?? repsMin))
     await db.workoutTemplateExercises.add({
       templateId,
       exerciseId: item.exerciseId,
       order: index,
       sets: Math.max(1, Math.round(item.sets)),
-      reps: Math.max(1, Math.round(item.reps)),
+      reps: repsMin,
+      repsMin,
+      repsMax,
     })
   }
 }
@@ -263,10 +289,12 @@ export async function startWorkoutFromTemplate(templateId: number): Promise<numb
       db.sets,
       db.workoutTemplates,
       db.workoutTemplateExercises,
+      db.settings,
     ],
     async () => {
       const template = await db.workoutTemplates.get(templateId)
       if (!template) throw new Error('Шаблон не найден')
+      const settings = await getSettings()
 
       const templateExercises = await db.workoutTemplateExercises
         .where('templateId')
@@ -323,8 +351,10 @@ export async function startWorkoutFromTemplate(templateId: number): Promise<numb
         const recommendation = session
           ? computeRecommendation(
               session.sets,
-              exercise.weightStep,
-              session.workoutExercise.targetReps,
+              progressionConfig(exercise, settings, session.workoutExercise.targetReps, {
+                repsMin: templateExercise.repsMin,
+                repsMax: templateExercise.repsMax,
+              }),
             )
           : null
 
@@ -346,7 +376,10 @@ export async function startWorkoutFromTemplate(templateId: number): Promise<numb
             : fallbackWeight
         const targetWeight = recommendation?.weight ?? previousTargetWeight
         const targetReps =
-          recommendation?.reps ?? previousLink?.targetReps ?? templateExercise.reps
+          recommendation?.reps ??
+          previousLink?.targetReps ??
+          templateExercise.repsMin ??
+          templateExercise.reps
         const targetRpe = recommendation?.rpe ?? previousLink?.targetRpe ?? DEFAULT_RPE
 
         const workoutExerciseId = requireId(
@@ -356,6 +389,8 @@ export async function startWorkoutFromTemplate(templateId: number): Promise<numb
             order: index,
             targetWeight,
             targetReps,
+            targetRepsMin: recommendation?.targetRepsMin ?? templateExercise.repsMin ?? null,
+            targetRepsMax: recommendation?.targetRepsMax ?? templateExercise.repsMax ?? null,
             targetRpe,
             planLabel: null,
           }),
@@ -499,11 +534,11 @@ export async function replaceWorkoutExercise(
   if (!workoutExercise) throw new Error('Упражнение не найдено')
 
   const session = await getLastExerciseSession(exercise.id, workoutExercise.workoutId)
+  const settings = await getSettings()
   const recommendation = session
     ? computeRecommendation(
         session.sets,
-        exercise.weightStep,
-        session.workoutExercise.targetReps,
+        progressionConfig(exercise, settings, session.workoutExercise.targetReps),
       )
     : null
 
@@ -516,6 +551,8 @@ export async function replaceWorkoutExercise(
       exerciseId: exercise.id,
       targetWeight,
       targetReps,
+      targetRepsMin: recommendation?.targetRepsMin ?? exercise.repsMin ?? null,
+      targetRepsMax: recommendation?.targetRepsMax ?? exercise.repsMax ?? null,
       targetRpe: DEFAULT_RPE,
       planLabel: null,
     })
@@ -659,6 +696,83 @@ export async function deleteCycle(cycleId: string): Promise<void> {
       await db.workouts.where('id').anyOf(workoutIds).delete()
     },
   )
+}
+
+export interface ExerciseProgressionPatch {
+  repsMin?: number | null
+  repsMax?: number | null
+  weightStep?: number
+  deloadPercent?: number | null
+  rpeThreshold?: number | null
+}
+
+function normalizeReps(value: number | null | undefined): number | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null) return null
+  if (!Number.isFinite(value)) throw new Error('Некорректное число повторов')
+  const rounded = Math.round(value)
+  if (rounded < 1 || rounded > 100) throw new Error('Повторы должны быть от 1 до 100')
+  return rounded
+}
+
+function normalizeOptionalSetting(
+  value: number | null | undefined,
+  min: number,
+  max: number,
+  message: string,
+): number | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null) return null
+  if (!Number.isFinite(value) || value < min || value > max) throw new Error(message)
+  return value
+}
+
+export async function updateExerciseSettings(
+  exerciseId: number,
+  patch: ExerciseProgressionPatch,
+): Promise<void> {
+  const exercise = await db.exercises.get(exerciseId)
+  if (!exercise) throw new Error('Упражнение не найдено')
+
+  const weightStep = normalizeOptionalSetting(
+    patch.weightStep,
+    0.5,
+    100,
+    'Шаг веса должен быть от 0.5 до 100 кг',
+  )
+  const deloadPercent = normalizeOptionalSetting(
+    patch.deloadPercent,
+    0,
+    50,
+    'Откат должен быть от 0 до 50%',
+  )
+  const rpeThreshold = normalizeOptionalSetting(
+    patch.rpeThreshold,
+    5,
+    10,
+    'Порог RPE должен быть от 5 до 10',
+  )
+
+  let repsMin = normalizeReps(patch.repsMin)
+  let repsMax = normalizeReps(patch.repsMax)
+  if (repsMin === undefined) repsMin = exercise.repsMin ?? null
+  if (repsMax === undefined) repsMax = exercise.repsMax ?? null
+
+  if (typeof repsMin === 'number' && typeof repsMax === 'number' && repsMin > repsMax) {
+    if (patch.repsMin !== undefined && patch.repsMax !== undefined) {
+      throw new Error('Нижняя граница повторов больше верхней')
+    }
+    if (patch.repsMin !== undefined) repsMax = repsMin
+    else repsMin = repsMax
+  }
+
+  await db.exercises.update(exerciseId, {
+    ...(repsMin !== undefined ? { repsMin } : {}),
+    ...(repsMax !== undefined ? { repsMax } : {}),
+    ...(typeof weightStep === 'number' ? { weightStep } : {}),
+    ...(deloadPercent !== undefined ? { deloadPercent } : {}),
+    ...(rpeThreshold !== undefined ? { rpeThreshold } : {}),
+  })
 }
 
 export async function resetAllData(): Promise<void> {

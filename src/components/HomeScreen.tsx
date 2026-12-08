@@ -656,6 +656,7 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
         <TemplateEditorModal
           key={templateEditor.templateId ?? 'new'}
           open
+          mode={settings?.mode ?? 'basic'}
           templateId={templateEditor.templateId}
           onClose={() => setTemplateEditor(null)}
         />
