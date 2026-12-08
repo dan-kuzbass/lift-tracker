@@ -13,6 +13,7 @@ import {
 } from '../lib/format'
 import { bestE1RM } from '../lib/progression'
 import { MUSCLE_GROUP_LABELS } from '../types'
+import { ExerciseAnalyticsModal } from './ExerciseAnalyticsModal'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Modal } from './ui/Modal'
 import { useToast } from './ui/Toast'
@@ -27,6 +28,7 @@ export function WorkoutDetailsModal({ workoutId, onClose }: WorkoutDetailsModalP
   const { showToast } = useToast()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [analyticsExerciseId, setAnalyticsExerciseId] = useState<number | null>(null)
   const details = useLiveQuery(
     async () => (workoutId === null ? null : getWorkoutDetails(workoutId)),
     [workoutId],
@@ -47,8 +49,13 @@ export function WorkoutDetailsModal({ workoutId, onClose }: WorkoutDetailsModalP
     }
   }
 
+  const handleClose = () => {
+    if (analyticsExerciseId !== null || deleteOpen) return
+    onClose()
+  }
+
   return (
-    <Modal open={workoutId !== null} onClose={onClose} labelledBy={titleId}>
+    <Modal open={workoutId !== null} onClose={handleClose} labelledBy={titleId}>
       <div className="relative flex max-h-[92dvh] flex-col">
         <div className="shrink-0 border-b border-white/[0.06] px-4 pb-4 pt-3">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
@@ -148,10 +155,21 @@ export function WorkoutDetailsModal({ workoutId, onClose }: WorkoutDetailsModalP
                       key={entry.workoutExercise.id}
                       className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3.5"
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (entry.exercise.id !== undefined) {
+                            setAnalyticsExerciseId(entry.exercise.id)
+                          }
+                        }}
+                        disabled={entry.exercise.id === undefined}
+                        aria-label={`Открыть аналитику упражнения ${entry.exercise.name}`}
+                        className="group flex w-full items-start justify-between gap-3 text-left disabled:cursor-default"
+                      >
                         <div className="min-w-0">
-                          <h4 className="truncate text-[13px] font-semibold text-zinc-100">
+                          <h4 className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-zinc-100">
                             {entry.exercise.name}
+                            <TrendingUp className="size-3 shrink-0 text-zinc-600 transition group-hover:text-accent" />
                           </h4>
                           <p className="mt-0.5 text-[9px] uppercase tracking-[0.1em] text-zinc-600">
                             {MUSCLE_GROUP_LABELS[entry.exercise.muscleGroup]} ·{' '}
@@ -163,7 +181,7 @@ export function WorkoutDetailsModal({ workoutId, onClose }: WorkoutDetailsModalP
                             RPE {formatRpe(averageRpe)}
                           </span>
                         ) : null}
-                      </div>
+                      </button>
                       <div className="mt-2 space-y-1">
                         {entry.sets.map((set) => (
                           <div
@@ -230,6 +248,11 @@ export function WorkoutDetailsModal({ workoutId, onClose }: WorkoutDetailsModalP
         busy={deleting}
         onConfirm={() => void handleDelete()}
         onClose={() => setDeleteOpen(false)}
+      />
+
+      <ExerciseAnalyticsModal
+        exerciseId={analyticsExerciseId}
+        onClose={() => setAnalyticsExerciseId(null)}
       />
     </Modal>
   )

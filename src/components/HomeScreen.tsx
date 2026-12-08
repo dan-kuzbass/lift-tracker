@@ -26,6 +26,7 @@ import {
   startPlannedWorkout,
   startWorkoutFromTemplate,
 } from '../db/actions'
+import { getWeeklySummary } from '../db/analytics'
 import {
   getActiveCycleInfo,
   getCompletedWorkoutCount,
@@ -43,6 +44,7 @@ import { OnboardingModal } from './OnboardingModal'
 import { SettingsModal } from './SettingsModal'
 import { StartWorkoutModal } from './StartWorkoutModal'
 import { TemplateEditorModal } from './TemplateEditorModal'
+import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { WorkoutDetailsModal } from './WorkoutDetailsModal'
 import { WorkoutSummaryItem } from './WorkoutSummaryItem'
 import { Brand } from './ui/Brand'
@@ -82,6 +84,7 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
   )
   const cycle = useLiveQuery(() => getActiveCycleInfo(), [])
   const templateSummaries = useLiveQuery(() => getWorkoutTemplateSummaries(), [])
+  const weeklySummary = useLiveQuery(() => getWeeklySummary(), [])
 
   const handleStartEmpty = async () => {
     if (startBusy !== null) return
@@ -249,6 +252,8 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
           </span>
           <ArrowUpRight className="size-4 shrink-0 text-black/55 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
         </button>
+
+        {weeklySummary ? <WeeklySummaryCard summary={weeklySummary} /> : null}
 
         {cycle ? (
           <section className="mt-5">

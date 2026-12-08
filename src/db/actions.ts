@@ -154,10 +154,7 @@ export async function startBaseTemplateWorkout(): Promise<number> {
 
   return db.transaction(
     'rw',
-    db.exercises,
-    db.workouts,
-    db.workoutExercises,
-    db.sets,
+    [db.exercises, db.workouts, db.workoutExercises, db.sets, db.settings],
     async () => {
       const id = requireId(
         await db.workouts.add({

@@ -26,6 +26,7 @@ import { MUSCLE_GROUP_LABELS } from '../types'
 import { useRestTimer } from '../hooks/useRestTimer'
 import { useToast } from './ui/Toast'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { ExerciseAnalyticsModal } from './ExerciseAnalyticsModal'
 import { ExerciseProgressionSheet } from './ExerciseProgressionSheet'
 import { PlateCalculatorModal } from './PlateCalculatorModal'
 import { RpePicker } from './RpePicker'
@@ -60,6 +61,7 @@ export function ExerciseCard({
 }: ExerciseCardProps) {
   const [plateModalOpen, setPlateModalOpen] = useState(false)
   const [progressionOpen, setProgressionOpen] = useState(false)
+  const [analyticsOpen, setAnalyticsOpen] = useState(false)
   const [rpeTarget, setRpeTarget] = useState<WorkoutSet | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -247,6 +249,15 @@ export function ExerciseCard({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setAnalyticsOpen(true)}
+              aria-label="Аналитика упражнения"
+              title="Аналитика упражнения"
+              className="flex size-8 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-zinc-500 transition hover:bg-white/[0.06] hover:text-accent"
+            >
+              <TrendingUp className="size-3.5" />
+            </button>
             {isPro ? (
               <button
                 type="button"
@@ -434,6 +445,11 @@ export function ExerciseCard({
           onClose={() => setProgressionOpen(false)}
         />
       ) : null}
+
+      <ExerciseAnalyticsModal
+        exerciseId={analyticsOpen ? (exercise.id ?? null) : null}
+        onClose={() => setAnalyticsOpen(false)}
+      />
 
       <RpePicker
         open={rpeTarget !== null}
