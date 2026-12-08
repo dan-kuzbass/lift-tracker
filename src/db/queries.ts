@@ -41,6 +41,45 @@ export interface WorkoutTemplateSummary {
   exerciseCount: number
 }
 
+export interface WorkoutTemplateExerciseDetails {
+  exercise: Exercise
+  sets: number
+  reps: number
+}
+
+export interface WorkoutTemplateDetails {
+  template: WorkoutTemplate
+  exercises: WorkoutTemplateExerciseDetails[]
+}
+
+export async function getWorkoutTemplateDetails(
+  templateId: number,
+): Promise<WorkoutTemplateDetails | null> {
+  const template = await db.workoutTemplates.get(templateId)
+  if (!template) return null
+
+  const templateExercises = await db.workoutTemplateExercises
+    .where('templateId')
+    .equals(templateId)
+    .sortBy('order')
+
+  const exerciseIds = [...new Set(templateExercises.map((item) => item.exerciseId))]
+  const exerciseRows = await db.exercises.bulkGet(exerciseIds)
+  const exerciseMap = new Map<number, Exercise>()
+  for (const exercise of exerciseRows) {
+    if (exercise?.id !== undefined) exerciseMap.set(exercise.id, exercise)
+  }
+
+  const exercises: WorkoutTemplateExerciseDetails[] = []
+  for (const item of templateExercises) {
+    const exercise = exerciseMap.get(item.exerciseId)
+    if (!exercise) continue
+    exercises.push({ exercise, sets: item.sets, reps: item.reps })
+  }
+
+  return { template, exercises }
+}
+
 export async function getWorkoutTemplateSummaries(): Promise<WorkoutTemplateSummary[]> {
   const [templates, templateExercises] = await Promise.all([
     db.workoutTemplates.toArray(),

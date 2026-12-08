@@ -172,12 +172,33 @@ export interface CreateWorkoutTemplateInput {
   exercises: WorkoutTemplateDraftExercise[]
 }
 
-export async function createWorkoutTemplate(
-  input: CreateWorkoutTemplateInput,
-): Promise<number> {
+function validateTemplateInput(input: CreateWorkoutTemplateInput): string {
   const name = input.name.trim()
   if (name.length < 2) throw new Error('Введите название шаблона')
   if (input.exercises.length === 0) throw new Error('Добавьте хотя бы одно упражнение')
+  return name
+}
+
+async function addTemplateExercises(
+  templateId: number,
+  exercises: WorkoutTemplateDraftExercise[],
+): Promise<void> {
+  for (let index = 0; index < exercises.length; index += 1) {
+    const item = exercises[index]
+    await db.workoutTemplateExercises.add({
+      templateId,
+      exerciseId: item.exerciseId,
+      order: index,
+      sets: Math.max(1, Math.round(item.sets)),
+      reps: Math.max(1, Math.round(item.reps)),
+    })
+  }
+}
+
+export async function createWorkoutTemplate(
+  input: CreateWorkoutTemplateInput,
+): Promise<number> {
+  const name = validateTemplateInput(input)
 
   return db.transaction(
     'rw',
@@ -189,18 +210,30 @@ export async function createWorkoutTemplate(
         'шаблон',
       )
 
-      for (let index = 0; index < input.exercises.length; index += 1) {
-        const item = input.exercises[index]
-        await db.workoutTemplateExercises.add({
-          templateId,
-          exerciseId: item.exerciseId,
-          order: index,
-          sets: Math.max(1, Math.round(item.sets)),
-          reps: Math.max(1, Math.round(item.reps)),
-        })
-      }
+      await addTemplateExercises(templateId, input.exercises)
 
       return templateId
+    },
+  )
+}
+
+export async function updateWorkoutTemplate(
+  templateId: number,
+  input: CreateWorkoutTemplateInput,
+): Promise<void> {
+  const name = validateTemplateInput(input)
+
+  await db.transaction(
+    'rw',
+    db.workoutTemplates,
+    db.workoutTemplateExercises,
+    async () => {
+      const template = await db.workoutTemplates.get(templateId)
+      if (!template) throw new Error('Шаблон не найден')
+
+      await db.workoutTemplates.update(templateId, { name })
+      await db.workoutTemplateExercises.where('templateId').equals(templateId).delete()
+      await addTemplateExercises(templateId, input.exercises)
     },
   )
 }

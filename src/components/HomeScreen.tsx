@@ -10,6 +10,7 @@ import {
   History,
   Loader2,
   Lock,
+  Pencil,
   Plus,
   Settings,
   Smartphone,
@@ -59,7 +60,7 @@ export function HomeScreen() {
   const [detailsWorkoutId, setDetailsWorkoutId] = useState<number | null>(null)
   const [cycleDeleteOpen, setCycleDeleteOpen] = useState(false)
   const [startOpen, setStartOpen] = useState(false)
-  const [templateEditorOpen, setTemplateEditorOpen] = useState(false)
+  const [templateEditor, setTemplateEditor] = useState<{ templateId?: number } | null>(null)
   const [templateToDelete, setTemplateToDelete] = useState<WorkoutTemplate | null>(null)
   const [deletingTemplate, setDeletingTemplate] = useState(false)
   const [busy, setBusy] = useState<BusyAction>(null)
@@ -342,7 +343,7 @@ export function HomeScreen() {
             </div>
             <button
               type="button"
-              onClick={() => setTemplateEditorOpen(true)}
+              onClick={() => setTemplateEditor({})}
               disabled={busy !== null || startBusy !== null}
               className="flex items-center gap-1 pb-0.5 text-[10px] font-medium text-accent transition hover:text-accent-strong disabled:opacity-50"
             >
@@ -399,6 +400,18 @@ export function HomeScreen() {
                           <ChevronRight className="size-3.5" />
                         )}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (templateId !== undefined) setTemplateEditor({ templateId })
+                      }}
+                      disabled={templateId === undefined || deletingTemplate}
+                      aria-label={`Редактировать шаблон ${template.name}`}
+                      title="Редактировать шаблон"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-200 disabled:opacity-50"
+                    >
+                      <Pencil className="size-3.5" />
                     </button>
                     <button
                       type="button"
@@ -604,13 +617,18 @@ export function HomeScreen() {
         onStartTemplate={(templateId) => void handleStartTemplate(templateId)}
         onCreateTemplate={() => {
           setStartOpen(false)
-          setTemplateEditorOpen(true)
+          setTemplateEditor({})
         }}
         onClose={() => setStartOpen(false)}
       />
 
-      {templateEditorOpen ? (
-        <TemplateEditorModal open onClose={() => setTemplateEditorOpen(false)} />
+      {templateEditor ? (
+        <TemplateEditorModal
+          key={templateEditor.templateId ?? 'new'}
+          open
+          templateId={templateEditor.templateId}
+          onClose={() => setTemplateEditor(null)}
+        />
       ) : null}
 
       <ConfirmDialog
