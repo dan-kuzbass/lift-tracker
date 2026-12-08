@@ -93,8 +93,13 @@ export function ExerciseCard({
   const completedSets = sets.filter((set) => set.isCompleted)
   const best = bestE1RM(completedSets)
   const volume = completedSets.reduce((sum, set) => sum + set.weight * set.reps, 0)
-  const targetWeight = workoutExercise.targetWeight ?? null
-  const targetReps = workoutExercise.targetReps ?? sets[0]?.reps ?? 5
+  const storedTargetWeight = workoutExercise.targetWeight ?? null
+  const targetWeight =
+    storedTargetWeight !== null && storedTargetWeight > 0
+      ? storedTargetWeight
+      : (recommendation?.weight ?? storedTargetWeight)
+  const targetReps =
+    workoutExercise.targetReps ?? recommendation?.reps ?? sets[0]?.reps ?? 5
   const targetRpe = workoutExercise.targetRpe ?? 8
 
   const previousText = useMemo(() => {

@@ -16,7 +16,12 @@ export const MUSCLE_GROUP_OPTIONS: Array<{ value: MuscleGroup; label: string }> 
   { value: 'arms', label: 'Руки' },
 ]
 
-export const RPE_OPTIONS = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const
+export const RPE_CHOICES = [
+  { value: 7, label: 'Легко', reserve: 'ещё ~3 повтора' },
+  { value: 8, label: 'Средне', reserve: 'ещё ~2 повтора' },
+  { value: 9, label: 'Тяжело', reserve: 'ещё ~1 повтор' },
+  { value: 10, label: 'На пределе', reserve: 'отказ' },
+] as const
 
 export interface Exercise {
   id?: number

@@ -1,3 +1,5 @@
+import { RPE_CHOICES } from '../types'
+
 export function formatWeight(value: number): string {
   if (!Number.isFinite(value)) return '0'
   const rounded = Math.round(value * 100) / 100
@@ -7,6 +9,11 @@ export function formatWeight(value: number): string {
 export function formatRpe(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   return formatWeight(value)
+}
+
+export function rpeLabel(value: number | null | undefined): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  return RPE_CHOICES.find((choice) => choice.value === value)?.label ?? null
 }
 
 export function formatTonnage(value: number): string {

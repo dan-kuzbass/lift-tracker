@@ -316,7 +316,17 @@ export async function startWorkoutFromTemplate(templateId: number): Promise<numb
 
       for (let index = 0; index < templateExercises.length; index += 1) {
         const templateExercise = templateExercises[index]
-        if (!exerciseMap.has(templateExercise.exerciseId)) continue
+        const exercise = exerciseMap.get(templateExercise.exerciseId)
+        if (!exercise) continue
+
+        const session = await getLastExerciseSession(templateExercise.exerciseId, workoutId)
+        const recommendation = session
+          ? computeRecommendation(
+              session.sets,
+              exercise.weightStep,
+              session.workoutExercise.targetReps,
+            )
+          : null
 
         const previousLink = previousLinks
           .filter((link) => link.exerciseId === templateExercise.exerciseId)
@@ -330,9 +340,14 @@ export async function startWorkoutFromTemplate(templateId: number): Promise<numb
 
         const fallbackWeight =
           previousLinkSets.find((set) => set.weight > 0)?.weight ?? 0
-        const targetWeight = previousLink?.targetWeight ?? fallbackWeight
-        const targetReps = previousLink?.targetReps ?? templateExercise.reps
-        const targetRpe = previousLink?.targetRpe ?? DEFAULT_RPE
+        const previousTargetWeight =
+          typeof previousLink?.targetWeight === 'number' && previousLink.targetWeight > 0
+            ? previousLink.targetWeight
+            : fallbackWeight
+        const targetWeight = recommendation?.weight ?? previousTargetWeight
+        const targetReps =
+          recommendation?.reps ?? previousLink?.targetReps ?? templateExercise.reps
+        const targetRpe = recommendation?.rpe ?? previousLink?.targetRpe ?? DEFAULT_RPE
 
         const workoutExerciseId = requireId(
           await db.workoutExercises.add({

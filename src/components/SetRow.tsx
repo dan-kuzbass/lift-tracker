@@ -1,5 +1,5 @@
 import { Check, Trash2 } from 'lucide-react'
-import { formatRpe, formatWeight } from '../lib/format'
+import { formatRpe, formatWeight, rpeLabel } from '../lib/format'
 import type { WorkoutSet } from '../types'
 import { NumberStepper } from './ui/NumberStepper'
 
@@ -25,6 +25,7 @@ export function SetRow({
   onDelete,
 }: SetRowProps) {
   const completed = set.isCompleted
+  const currentRpeLabel = rpeLabel(set.rpe)
 
   return (
     <div
@@ -74,7 +75,8 @@ export function SetRow({
         type="button"
         onClick={onOpenRpe}
         disabled={completed}
-        aria-label={`RPE подхода ${set.setNumber}`}
+        title={set.rpe ? `RPE ${formatRpe(set.rpe)}${currentRpeLabel ? ` · ${currentRpeLabel}` : ''}` : 'Указать RPE'}
+        aria-label={`RPE подхода ${set.setNumber}${currentRpeLabel ? `: ${currentRpeLabel}` : ''}`}
         className={`h-9 w-full rounded-lg border text-[10px] font-semibold tabular-nums transition ${
           completed
             ? 'border-emerald-400/10 text-zinc-400'

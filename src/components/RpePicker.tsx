@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { X } from 'lucide-react'
-import { RPE_OPTIONS } from '../types'
+import { RPE_CHOICES } from '../types'
 import { formatRpe } from '../lib/format'
 import { Modal } from './ui/Modal'
 
@@ -53,34 +53,42 @@ export function RpePicker({
         </div>
 
         <p className="mt-2 text-[12px] leading-relaxed text-zinc-500">
-          Насколько тяжело был подход. 10 — последний повтор на пределе.
+          Насколько тяжело был подход. Ориентир — сколько повторов оставалось в запасе.
         </p>
 
-        <div className="mt-4 grid grid-cols-4 gap-2">
-          {RPE_OPTIONS.map((rpe) => {
-            const active = currentRpe === rpe
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {RPE_CHOICES.map((choice) => {
+            const active = currentRpe === choice.value
             return (
               <button
-                key={rpe}
+                key={choice.value}
                 type="button"
                 onClick={() => {
-                  onSelect(rpe)
+                  onSelect(choice.value)
                   onClose()
                 }}
-                className={`flex h-14 items-center justify-center rounded-2xl border text-base font-semibold tabular-nums transition active:scale-95 ${
+                title={`RPE ${formatRpe(choice.value)} · ${choice.reserve}`}
+                className={`flex min-h-[64px] flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-center transition active:scale-95 ${
                   active
                     ? 'border-accent bg-accent text-black shadow-[0_0_24px_rgba(211,249,95,0.18)]'
-                    : rpeTone(rpe)
+                    : rpeTone(choice.value)
                 }`}
               >
-                {formatRpe(rpe)}
+                <span className="text-[14px] font-semibold leading-tight">{choice.label}</span>
+                <span
+                  className={`text-[9.5px] font-medium leading-tight tabular-nums ${
+                    active ? 'text-black/70' : 'opacity-70'
+                  }`}
+                >
+                  RPE {formatRpe(choice.value)} · {choice.reserve}
+                </span>
               </button>
             )
           })}
         </div>
 
         <div className="mt-3 flex items-center justify-between">
-          <span className="text-[10px] text-zinc-600">6 — легко · 10 — отказ</span>
+          <span className="text-[10px] text-zinc-600">RPE — запас повторов до отказа</span>
           <button
             type="button"
             onClick={() => {

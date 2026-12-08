@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatRpe, formatTimer, formatWeight, parseNumericInput, pluralRu } from './format'
+import {
+  formatRpe,
+  formatTimer,
+  formatWeight,
+  parseNumericInput,
+  pluralRu,
+  rpeLabel,
+} from './format'
 
 describe('formatWeight', () => {
   it('использует запятую как десятичный разделитель', () => {
@@ -12,6 +19,21 @@ describe('formatWeight', () => {
     expect(formatWeight(Number.NaN)).toBe('0')
     expect(formatRpe(null)).toBe('—')
     expect(formatRpe(8.5)).toBe('8,5')
+  })
+})
+
+describe('rpeLabel', () => {
+  it('возвращает понятную подпись для уровней RPE', () => {
+    expect(rpeLabel(7)).toBe('Легко')
+    expect(rpeLabel(8)).toBe('Средне')
+    expect(rpeLabel(9)).toBe('Тяжело')
+    expect(rpeLabel(10)).toBe('На пределе')
+  })
+
+  it('возвращает null для отсутствующих и нестандартных значений', () => {
+    expect(rpeLabel(null)).toBeNull()
+    expect(rpeLabel(undefined)).toBeNull()
+    expect(rpeLabel(8.5)).toBeNull()
   })
 })
 
