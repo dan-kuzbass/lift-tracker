@@ -151,12 +151,15 @@ export async function getLastExerciseSession(
   return null
 }
 
-export async function getRecentWorkoutSummaries(limit = 5): Promise<WorkoutSummary[]> {
-  const completed = (
-    await db.workouts.where('status').equals('completed').toArray()
+export async function getCompletedWorkoutCount(): Promise<number> {
+  return db.workouts.where('status').equals('completed').count()
+}
+
+export async function getRecentWorkoutSummaries(limit?: number): Promise<WorkoutSummary[]> {
+  const allCompleted = (await db.workouts.where('status').equals('completed').toArray()).sort(
+    (a, b) => workoutTimestamp(b) - workoutTimestamp(a),
   )
-    .sort((a, b) => workoutTimestamp(b) - workoutTimestamp(a))
-    .slice(0, limit)
+  const completed = typeof limit === 'number' ? allCompleted.slice(0, limit) : allCompleted
 
   if (completed.length === 0) return []
 

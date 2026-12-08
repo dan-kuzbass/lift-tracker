@@ -1,14 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db/db'
 import { HomeScreen } from './components/HomeScreen'
+import { WorkoutHistoryScreen } from './components/WorkoutHistoryScreen'
 import { WorkoutScreen } from './components/WorkoutScreen'
 import { PwaInstallProvider } from './hooks/usePwaInstall'
 import { RestTimerProvider } from './hooks/useRestTimer'
 import { ToastProvider } from './components/ui/Toast'
 import { BrandMark } from './components/ui/Brand'
 
+type AppView = 'home' | 'history'
+
 function App() {
+  const [view, setView] = useState<AppView>('home')
   const activeWorkout = useLiveQuery(async () => {
     const workouts = await db.workouts.where('status').equals('active').toArray()
     return workouts.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0] ?? null
@@ -18,7 +22,7 @@ function App() {
 
   useEffect(() => {
     window.scrollTo({ top: 0 })
-  }, [activeWorkoutId])
+  }, [activeWorkoutId, view])
 
   return (
     <PwaInstallProvider>
@@ -45,8 +49,10 @@ function App() {
               </div>
             ) : activeWorkout ? (
               <WorkoutScreen workout={activeWorkout} />
+            ) : view === 'history' ? (
+              <WorkoutHistoryScreen onBack={() => setView('home')} />
             ) : (
-              <HomeScreen />
+              <HomeScreen onShowHistory={() => setView('history')} />
             )}
           </div>
         </RestTimerProvider>

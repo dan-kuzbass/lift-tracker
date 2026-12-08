@@ -27,18 +27,12 @@ import {
 } from '../db/actions'
 import {
   getActiveCycleInfo,
+  getCompletedWorkoutCount,
   getRecentWorkoutSummaries,
   getWorkoutTemplateSummaries,
 } from '../db/queries'
 import { CYCLE_WEEK_LABELS } from '../lib/cycle'
-import {
-  formatDurationLabel,
-  formatHomeDate,
-  formatTonnage,
-  formatWeight,
-  getDateBadge,
-  pluralRu,
-} from '../lib/format'
+import { formatHomeDate, formatWeight, pluralRu } from '../lib/format'
 import { usePwaInstall } from '../hooks/usePwaInstall'
 import type { WorkoutTemplate } from '../types'
 import { CycleSetupModal } from './CycleSetupModal'
@@ -46,13 +40,18 @@ import { SettingsModal } from './SettingsModal'
 import { StartWorkoutModal } from './StartWorkoutModal'
 import { TemplateEditorModal } from './TemplateEditorModal'
 import { WorkoutDetailsModal } from './WorkoutDetailsModal'
+import { WorkoutSummaryItem } from './WorkoutSummaryItem'
 import { Brand } from './ui/Brand'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { useToast } from './ui/Toast'
 
 type BusyAction = 'base' | 'cycle' | 'delete-cycle' | null
 
-export function HomeScreen() {
+interface HomeScreenProps {
+  onShowHistory: () => void
+}
+
+export function HomeScreen({ onShowHistory }: HomeScreenProps) {
   const { showToast } = useToast()
   const { canInstall, isInstalled, isIos, promptInstall } = usePwaInstall()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -68,6 +67,7 @@ export function HomeScreen() {
   const [installing, setInstalling] = useState(false)
 
   const recentWorkouts = useLiveQuery(() => getRecentWorkoutSummaries(5), [])
+  const historyCount = useLiveQuery(() => getCompletedWorkoutCount(), [])
   const cycle = useLiveQuery(() => getActiveCycleInfo(), [])
   const templateSummaries = useLiveQuery(() => getWorkoutTemplateSummaries(), [])
 
@@ -516,55 +516,28 @@ export function HomeScreen() {
                 </p>
               </div>
             ) : (
-              recentWorkouts.map((summary) => {
-                const badge = getDateBadge(summary.workout.date)
-                return (
-                  <button
-                    key={summary.workout.id}
-                    type="button"
-                    onClick={() =>
-                      summary.workout.id !== undefined && setDetailsWorkoutId(summary.workout.id)
-                    }
-                    className="group flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.055] bg-white/[0.02] p-2.5 text-left transition hover:border-white/[0.1] hover:bg-white/[0.035]"
-                  >
-                    <span className="flex w-10 shrink-0 flex-col items-center rounded-xl border border-white/[0.06] bg-white/[0.025] py-1.5">
-                      <span className="text-[16px] font-semibold leading-none text-zinc-300 tabular-nums">
-                        {badge.day}
-                      </span>
-                      <span className="mt-0.5 text-[7px] font-semibold uppercase tracking-[0.08em] text-zinc-600">
-                        {badge.month}
-                      </span>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11.5px] font-medium text-zinc-200">
-                        {summary.workout.name}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[9px] text-zinc-600">
-                        {summary.exerciseCount}{' '}
-                        {pluralRu(summary.exerciseCount, [
-                          'упражнение',
-                          'упражнения',
-                          'упражнений',
-                        ])}{' '}
-                        · {summary.completedSets}{' '}
-                        {pluralRu(summary.completedSets, ['подход', 'подхода', 'подходов'])} ·{' '}
-                        {formatDurationLabel(summary.workout.durationSeconds)}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-[11.5px] font-semibold text-zinc-300 tabular-nums">
-                        {formatTonnage(summary.tonnage)}
-                      </span>
-                      <span className="block text-[7px] font-medium uppercase tracking-[0.08em] text-zinc-600">
-                        кг
-                      </span>
-                    </span>
-                    <ChevronRight className="size-3 shrink-0 text-zinc-700" />
-                  </button>
-                )
-              })
+              recentWorkouts.map((summary) => (
+                <WorkoutSummaryItem
+                  key={summary.workout.id}
+                  summary={summary}
+                  onClick={() =>
+                    summary.workout.id !== undefined && setDetailsWorkoutId(summary.workout.id)
+                  }
+                />
+              ))
             )}
           </div>
+
+          {(historyCount ?? 0) > 5 ? (
+            <button
+              type="button"
+              onClick={onShowHistory}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/[0.07] bg-white/[0.02] py-2.5 text-[10px] font-medium text-zinc-500 transition hover:border-white/[0.12] hover:bg-white/[0.035] hover:text-zinc-300"
+            >
+              Показать больше
+              <ChevronRight className="size-3" />
+            </button>
+          ) : null}
         </section>
 
         {showInstallBanner ? (
