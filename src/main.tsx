@@ -8,6 +8,9 @@ const rootElement = document.getElementById('root')
 
 async function bootstrap() {
   if (!rootElement) return
+  if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+    void navigator.storage.persist().catch(() => undefined)
+  }
   try {
     await ensureSeedData()
   } catch (error) {

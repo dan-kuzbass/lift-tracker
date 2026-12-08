@@ -155,6 +155,12 @@ export async function getCompletedWorkoutCount(): Promise<number> {
   return db.workouts.where('status').equals('completed').count()
 }
 
+export async function getCompletedWorkoutCountSince(since: number | null): Promise<number> {
+  const completed = await db.workouts.where('status').equals('completed').toArray()
+  if (since === null) return completed.length
+  return completed.filter((workout) => workoutTimestamp(workout) > since).length
+}
+
 export async function getRecentWorkoutSummaries(limit?: number): Promise<WorkoutSummary[]> {
   const allCompleted = (await db.workouts.where('status').equals('completed').toArray()).sort(
     (a, b) => workoutTimestamp(b) - workoutTimestamp(a),

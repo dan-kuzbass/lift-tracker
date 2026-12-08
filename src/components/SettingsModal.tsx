@@ -1,20 +1,26 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import {
   CheckCircle2,
   Database,
   Download,
+  FileSpreadsheet,
+  Gauge,
   Info,
   Loader2,
   Share,
   ShieldCheck,
   Smartphone,
   Trash2,
+  Trophy,
   Upload,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { parseBackupFile, restoreBackup, downloadBackupFile, type BackupPayload } from '../db/backup'
 import { resetAllData } from '../db/actions'
+import { downloadWorkoutHistoryCsv } from '../db/csv'
+import { getSettings, updateSettings, type AppMode } from '../db/settings'
 import { usePwaInstall } from '../hooks/usePwaInstall'
 import { REST_TIMER_STORAGE_KEY, useRestTimer } from '../hooks/useRestTimer'
 import { Modal } from './ui/Modal'
@@ -27,7 +33,7 @@ interface SettingsModalProps {
   onClose: () => void
 }
 
-type BusyAction = 'backup' | 'restore' | 'install' | 'reset' | null
+type BusyAction = 'backup' | 'csv' | 'restore' | 'install' | 'reset' | null
 
 interface SettingsRowProps {
   icon: LucideIcon
@@ -98,6 +104,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
   const { hide: hideRestTimer } = useRestTimer()
   const { canInstall, isInstalled, isIos, promptInstall } = usePwaInstall()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const settings = useLiveQuery(() => getSettings(), [])
   const [busy, setBusy] = useState<BusyAction>(null)
   const [pendingRestore, setPendingRestore] = useState<{
     backup: BackupPayload
@@ -119,11 +126,33 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     setBusy('backup')
     try {
       await downloadBackupFile()
+      await updateSettings({ lastBackupAt: Date.now() })
       showToast('Бэкап скачан', 'success')
     } catch {
       showToast('Не удалось создать бэкап', 'error')
     } finally {
       setBusy(null)
+    }
+  }
+
+  const handleCsv = async () => {
+    setBusy('csv')
+    try {
+      await downloadWorkoutHistoryCsv()
+      showToast('История экспортирована в CSV', 'success')
+    } catch {
+      showToast('Не удалось экспортировать историю', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleModeChange = async (mode: AppMode) => {
+    if (settings?.mode === mode) return
+    try {
+      await updateSettings({ mode })
+    } catch {
+      showToast('Не удалось сохранить режим', 'error')
     }
   }
 
@@ -229,6 +258,60 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
           <div className="overflow-y-auto px-4 pb-5 pt-4">
             <div>
               <h3 className="mb-2 px-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-600">
+                Режим
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleModeChange('basic')}
+                  aria-pressed={settings?.mode === 'basic'}
+                  className={`flex flex-col gap-1 rounded-2xl border p-3 text-left transition ${
+                    settings?.mode === 'basic'
+                      ? 'border-accent/40 bg-accent/[0.08]'
+                      : 'border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.035]'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-100">
+                    <Gauge className="size-3.5 text-accent" />
+                    Базовый
+                    {settings?.mode === 'basic' ? (
+                      <CheckCircle2 className="ml-auto size-3.5 text-accent" />
+                    ) : null}
+                  </span>
+                  <span className="text-[9px] leading-snug text-zinc-600">
+                    Для зала: простое ведение и автопрогрессия
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleModeChange('pro')}
+                  aria-pressed={settings?.mode === 'pro'}
+                  className={`flex flex-col gap-1 rounded-2xl border p-3 text-left transition ${
+                    settings?.mode === 'pro'
+                      ? 'border-accent/40 bg-accent/[0.08]'
+                      : 'border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.035]'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-100">
+                    <Trophy className="size-3.5 text-accent" />
+                    Pro
+                    {settings?.mode === 'pro' ? (
+                      <CheckCircle2 className="ml-auto size-3.5 text-accent" />
+                    ) : null}
+                  </span>
+                  <span className="text-[9px] leading-snug text-zinc-600">
+                    Для пауэрлифтинга: диапазоны и настройки прогрессии
+                  </span>
+                </button>
+              </div>
+              <p className="mt-2 px-1 text-[9px] leading-relaxed text-zinc-600">
+                Базовый режим проще и не мешает. Pro добавляет продвинутые настройки
+                упражнений и шаблонов.
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <h3 className="mb-2 px-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-600">
                 Данные
               </h3>
               <div className="divide-y divide-white/[0.05] overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02]">
@@ -254,6 +337,20 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                   onClick={() => fileInputRef.current?.click()}
                   disabled={busy !== null}
                   trailing={<Upload className="size-4 text-zinc-600" />}
+                />
+                <SettingsRow
+                  icon={FileSpreadsheet}
+                  title="Экспорт истории (CSV)"
+                  subtitle="Все подходы — для Excel и Google Таблиц"
+                  onClick={() => void handleCsv()}
+                  disabled={busy !== null}
+                  trailing={
+                    busy === 'csv' ? (
+                      <Loader2 className="size-4 animate-spin text-zinc-500" />
+                    ) : (
+                      <FileSpreadsheet className="size-4 text-zinc-600" />
+                    )
+                  }
                 />
               </div>
               <p className="mt-2 flex items-start gap-1.5 px-1 text-[9px] leading-relaxed text-zinc-600">

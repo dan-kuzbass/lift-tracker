@@ -9,11 +9,11 @@ import type {
   WorkoutTemplateExercise,
 } from '../types'
 import { MUSCLE_GROUP_LABELS } from '../types'
-import { db } from './db'
+import { db, type SettingRecord } from './db'
 
 export interface BackupPayload {
   app: 'podhod'
-  version: 1 | 2
+  version: 1 | 2 | 3
   exportedAt: string
   exercises: Exercise[]
   workouts: Workout[]
@@ -21,6 +21,7 @@ export interface BackupPayload {
   sets: WorkoutSet[]
   workoutTemplates: WorkoutTemplate[]
   workoutTemplateExercises: WorkoutTemplateExercise[]
+  settings?: SettingRecord[]
 }
 
 const muscleGroups = Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[]
@@ -106,6 +107,11 @@ function isWorkoutExercise(value: unknown): value is WorkoutExercise {
   )
 }
 
+function isSettingRecord(value: unknown): value is SettingRecord {
+  if (!isRecord(value)) return false
+  return typeof value.key === 'string' && 'value' in value
+}
+
 function isWorkoutSet(value: unknown): value is WorkoutSet {
   if (!isRecord(value)) return false
   return (
@@ -127,6 +133,7 @@ export async function createBackupPayload(): Promise<BackupPayload> {
     sets,
     workoutTemplates,
     workoutTemplateExercises,
+    settings,
   ] = await Promise.all([
     db.exercises.toArray(),
     db.workouts.toArray(),
@@ -134,11 +141,12 @@ export async function createBackupPayload(): Promise<BackupPayload> {
     db.sets.toArray(),
     db.workoutTemplates.toArray(),
     db.workoutTemplateExercises.toArray(),
+    db.settings.toArray(),
   ])
 
   return {
     app: 'podhod',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     exercises,
     workouts,
@@ -146,6 +154,7 @@ export async function createBackupPayload(): Promise<BackupPayload> {
     sets,
     workoutTemplates,
     workoutTemplateExercises,
+    settings,
   }
 }
 
@@ -158,7 +167,10 @@ export function parseBackupFile(text: string): BackupPayload {
   }
 
   if (!isRecord(parsed)) throw new Error('Некорректная структура бэкапа')
-  if (parsed.app !== 'podhod' || (parsed.version !== 1 && parsed.version !== 2)) {
+  if (
+    parsed.app !== 'podhod' ||
+    (parsed.version !== 1 && parsed.version !== 2 && parsed.version !== 3)
+  ) {
     throw new Error('Это не файл бэкапа «Подход»')
   }
   if (!Array.isArray(parsed.exercises) || !parsed.exercises.every(isExercise)) {
@@ -190,13 +202,19 @@ export function parseBackupFile(text: string): BackupPayload {
   ) {
     throw new Error('В бэкапе повреждены упражнения шаблонов')
   }
+  if (
+    parsed.settings !== undefined &&
+    (!Array.isArray(parsed.settings) || !parsed.settings.every(isSettingRecord))
+  ) {
+    throw new Error('В бэкапе повреждены настройки')
+  }
   if (parsed.exercises.length === 0) {
     throw new Error('Бэкап пуст')
   }
 
   return {
     app: 'podhod',
-    version: 2,
+    version: 3,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
     exercises: parsed.exercises as Exercise[],
     workouts: parsed.workouts as Workout[],
@@ -205,6 +223,7 @@ export function parseBackupFile(text: string): BackupPayload {
     workoutTemplates: (parsed.workoutTemplates ?? []) as WorkoutTemplate[],
     workoutTemplateExercises: (parsed.workoutTemplateExercises ??
       []) as WorkoutTemplateExercise[],
+    settings: (parsed.settings ?? []) as SettingRecord[],
   }
 }
 
@@ -218,6 +237,7 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
       db.sets,
       db.workoutTemplates,
       db.workoutTemplateExercises,
+      db.settings,
     ],
     async () => {
       await Promise.all([
@@ -237,6 +257,9 @@ export async function restoreBackup(payload: BackupPayload): Promise<void> {
       }
       if (payload.workoutTemplateExercises.length > 0) {
         await db.workoutTemplateExercises.bulkAdd(payload.workoutTemplateExercises)
+      }
+      if (payload.settings && payload.settings.length > 0) {
+        await db.settings.bulkPut(payload.settings)
       }
     },
   )

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleSlash2,
   ClipboardList,
+  Download,
   Dumbbell,
   History,
   Loader2,
@@ -28,14 +29,17 @@ import {
 import {
   getActiveCycleInfo,
   getCompletedWorkoutCount,
+  getCompletedWorkoutCountSince,
   getRecentWorkoutSummaries,
   getWorkoutTemplateSummaries,
 } from '../db/queries'
+import { getSettings, updateSettings, type AppMode } from '../db/settings'
 import { CYCLE_WEEK_LABELS } from '../lib/cycle'
 import { formatHomeDate, formatWeight, pluralRu } from '../lib/format'
 import { usePwaInstall } from '../hooks/usePwaInstall'
 import type { WorkoutTemplate } from '../types'
 import { CycleSetupModal } from './CycleSetupModal'
+import { OnboardingModal } from './OnboardingModal'
 import { SettingsModal } from './SettingsModal'
 import { StartWorkoutModal } from './StartWorkoutModal'
 import { TemplateEditorModal } from './TemplateEditorModal'
@@ -68,6 +72,14 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
 
   const recentWorkouts = useLiveQuery(() => getRecentWorkoutSummaries(5), [])
   const historyCount = useLiveQuery(() => getCompletedWorkoutCount(), [])
+  const settings = useLiveQuery(() => getSettings(), [])
+  const workoutsSinceBackup = useLiveQuery(
+    async () =>
+      settings === undefined
+        ? undefined
+        : getCompletedWorkoutCountSince(settings.lastBackupAt),
+    [settings],
+  )
   const cycle = useLiveQuery(() => getActiveCycleInfo(), [])
   const templateSummaries = useLiveQuery(() => getWorkoutTemplateSummaries(), [])
 
@@ -170,6 +182,14 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
     setSettingsOpen(true)
   }
 
+  const handleOnboardingComplete = async (mode: AppMode) => {
+    try {
+      await updateSettings({ onboardingDone: true, mode })
+    } catch {
+      showToast('Не удалось сохранить настройки', 'error')
+    }
+  }
+
   const firstSet = cycle?.nextSets[0]
   const cycleSetsInfo =
     firstSet && cycle
@@ -178,6 +198,8 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
   const nextWeekLabel =
     cycle?.nextWorkout?.week !== undefined ? CYCLE_WEEK_LABELS[cycle.nextWorkout.week] : null
   const showInstallBanner = !isInstalled && (canInstall || isIos) && !settingsOpen
+  const showBackupBanner = (workoutsSinceBackup ?? 0) >= 10
+  const showOnboarding = settings !== undefined && !settings.onboardingDone
 
   return (
     <div className="min-h-dvh bg-[#0a0e13]">
@@ -540,6 +562,34 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
           ) : null}
         </section>
 
+        {showBackupBanner ? (
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="mt-5 flex w-full items-center gap-3 rounded-2xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-left transition hover:bg-amber-400/[0.07]"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/15 bg-amber-400/[0.06] text-amber-300">
+              <Download className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-medium text-amber-100">
+                Пора сделать бэкап
+              </span>
+              <span className="mt-0.5 block text-[9px] text-amber-200/60">
+                {workoutsSinceBackup} {pluralRu(workoutsSinceBackup ?? 0, [
+                  'тренировка',
+                  'тренировки',
+                  'тренировок',
+                ])}{' '}
+                с последней копии. Сохраните историю в JSON.
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full border border-amber-400/20 bg-amber-400/[0.08] px-2 py-1 text-[8px] font-semibold uppercase tracking-wide text-amber-200/80">
+              Бэкап
+            </span>
+          </button>
+        ) : null}
+
         {showInstallBanner ? (
           <button
             type="button"
@@ -573,6 +623,13 @@ export function HomeScreen({ onShowHistory }: HomeScreenProps) {
           Данные хранятся только на этом устройстве
         </div>
       </main>
+
+      {showOnboarding ? (
+        <OnboardingModal
+          open
+          onComplete={(mode) => void handleOnboardingComplete(mode)}
+        />
+      ) : null}
 
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <CycleSetupModal open={cycleSetupOpen} onClose={() => setCycleSetupOpen(false)} />
